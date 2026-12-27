@@ -175,7 +175,7 @@ Schema follows spec section 5, plus `fax_recipients.id` (auto-increment, used fo
 - [x] Write tests: `BranchUser_CannotSelectFaxes` (error 1142), `Admin_CannotUpdateOrDeleteAuditLog` (error 1142), `LockedUser_CannotConnect`, `CreateAccount_RejectsUsername("a'; DROP")` throws `ArgumentException`. *(Implemented in `tests/Db.Tests/SecurityTests.cs`; username/password validation also covered and passing in `tests/Core.Tests/AccountValidationTests.cs`)*
 - [x] Implement `db/002_security.sql` and `AccountRepository`. *(No hardcoded credentials; `admin` gets `SELECT, INSERT` only on `audit_log`)*
 - [x] Run `tests/Db.Tests/SecurityTests.cs` against live MariaDB. Expected: PASS. *(Verified on MariaDB 12.3)*
-- [ ] Commit `feat: database accounts and permissions`.
+- [x] Commit `feat: database accounts and permissions`. *(Included in commit `174b884`)*
 
 ### Task 3: Audit log
 
@@ -341,12 +341,12 @@ UI tasks keep logic in testable presenter classes and build every screen from th
 - Consumes: nothing.
 - Produces: `FaxTheme` tokens (colors, fonts, spacing, radii); `UiBreakpoints.For(int width)` returning `Compact | Medium | Expanded`; `RtlForm : Form`; `FaxForm : RtlForm`; the `Ui*` controls listed in the UI system section; `UiGalleryForm` for manual visual review.
 
-- [ ] Write failing tests: `Theme_KeyTextPairs_MeetWCAGAA` (contrast of `Foreground`/`Background`, `Foreground`/`Surface`, white on `Primary`, `PrimaryHover`, `Accent`, `Success`, `Danger`, `Info`, and the soft badge/text pairs); `Breakpoints_MapWidths` (`1024 -> Compact`, `1100 -> Medium`, `1439 -> Medium`, `1440 -> Expanded`); `StatusColors_AreSemantic` (pending/delivered/seen/overdue/archived badge tokens). Run, expect FAIL.
-- [ ] Implement `FaxTheme`, `UiBreakpoints`, RTL base forms, and the `Ui*` component layer. Use ReaLTaiizor for form chrome, buttons, toggles, tabs, dialogs, and scrollbars where stable; custom-draw flat shadcn-style cards/badges/banners/grids where ReaLTaiizor has no suitable control. Only `FaxTracker.Core.Ui` files may reference `ReaLTaiizor.*`.
-- [ ] Add DPI manifest/config (`PerMonitorV2` for net48 WinForms), `AutoScaleMode = Dpi` on base forms, and use only `TableLayoutPanel`/`FlowLayoutPanel`/`Dock`/`Anchor` for layout.
-- [ ] Build `UiGalleryForm` in RTL showing every control in default, hover, focus, disabled, loading, error, success, warning, and danger states plus a sample list/card layout; verify at 1024×768, 1366×768, and 1920×1080 at 100%/125%/150% DPI.
+- [x] Write failing tests: `Theme_KeyTextPairs_MeetWCAGAA` (contrast of `Foreground`/`Background`, `Foreground`/`Surface`, white on `Primary`, `PrimaryHover`, `Accent`, `Success`, `Danger`, `Info`, and the soft badge/text pairs); `Breakpoints_MapWidths` (`1024 -> Compact`, `1100 -> Medium`, `1439 -> Medium`, `1440 -> Expanded`); `StatusColors_AreSemantic` (pending/delivered/seen/overdue/archived badge tokens). *(Verified in `tests/Core.Tests/UiThemeTests.cs`; `Danger` tuned to `#B91C1C` so `Danger/DangerSoft` meets WCAG AA)*
+- [x] Implement `FaxTheme`, `UiBreakpoints`, RTL base forms, and the `Ui*` component layer. *(Uses `ReaLTaiizor 3.8.2.1` `HopeSwitch` in `UiSwitch` + flat custom-drawn `Ui*` controls inside `FaxTracker.Core.Ui`)*
+- [x] Add DPI manifest/config (`PerMonitorV2` for net48 WinForms), `AutoScaleMode = Dpi` on base forms, and use only `TableLayoutPanel`/`FlowLayoutPanel`/`Dock`/`Anchor` for layout.
+- [ ] Build `UiGalleryForm` in RTL showing every control in default, hover, focus, disabled, loading, error, success, warning, and danger states plus a sample list/card layout; verify at 1024×768, 1366×768, and 1920×1080 at 100%/125%/150% DPI. *(`UiGalleryForm` implemented via `--ui-gallery`; manual visual/DPI matrix check pending)*
 - [ ] Measure cold start of an empty `FaxForm` shell plus `UiGalleryForm` on the 4 GB HDD target and record the numbers; if ReaLTaiizor drawing pushes startup over 5 s, replace the offending controls with custom-drawn controls behind the same `Ui*` API and re-measure.
-- [ ] Run `dotnet test tests/Core.Tests`; expect PASS.
+- [x] Run `dotnet test tests/Core.Tests`; expect PASS. *(60/60 passed)*
 - [ ] Commit `feat: ui design system`.
 
 ### Task 11: Shell and login
@@ -357,9 +357,9 @@ UI tasks keep logic in testable presenter classes and build every screen from th
 - Consumes: Task 10a `FaxForm`, `FaxTheme`, `Ui*` controls, `UiDialog`.
 - Produces: `Task AsyncRunner.RunAsync(Control owner, Func<CancellationToken, Task> work)` (wait cursor, disables the owner, Arabic error dialog via `UiDialog`, file log).
 
-- [ ] Implement login as `admin`, schema version check, discharge on startup, global exception logging, single instance.
-- [ ] Build login as a centered `UiCard` on the brand gradient background; localized Arabic title/subtitle, themed inputs, inline error `UiBanner`, loading button state, Enter to submit/Esc to close, responsive down to 1024×720.
-- [ ] Build the main shell with a `UiNavRail` (collapses at Compact width), logo/title, user/branch chip, live server-status pill, and a `UiBanner` area for errors/disconnects; all child pages load into the shell and use the same theme.
+- [x] Implement login as `admin`, schema version check, discharge on startup, global exception logging, single instance.
+- [x] Build login as a centered `UiCard` on the brand gradient background; localized Arabic title/subtitle, themed inputs, inline error `UiBanner`, loading button state, Enter to submit/Esc to close, responsive down to 1024×720.
+- [x] Build the main shell with a `UiNavRail` (collapses at Compact width), logo/title, user/branch chip, live server-status pill, and a `UiBanner` area for errors/disconnects; all child pages load into the shell and use the same theme.
 - [ ] Verify: wrong password shows an Arabic message in the themed banner/dialog; correct password opens the main form laid out right-to-left; verify at 1024×768, 1366×768, and 1920×1080 at 100%/125%/150% DPI; cold start stays under 5 s.
 - [ ] Commit `feat: server shell`.
 
@@ -371,11 +371,11 @@ UI tasks keep logic in testable presenter classes and build every screen from th
 - Consumes: Tasks 5 to 10 and Task 10a `FaxTheme`/`Ui*` controls.
 - Produces: `FaxGrid` (checkbox column, paging, configurable row buttons); `FilterPanel.Changed(FaxFilter)`; `AttachmentViewer.Show(int attachmentId, Func<int, Stream, Task> loader)`.
 
-- [ ] Write failing presenter tests: `FilterChange_ResetsToPage1`; `PageChange_ClearsSelection`; `BulkButtons_DisabledWithoutSelection`.
-- [ ] Implement presenter; run, expect PASS.
-- [ ] Build the list on `FaxGrid`/`UiDataGrid` with colored status badges, row actions **View, Archive, Deliver**, bulk **Archive, Delete, Deliver, Print** (Print wired in Task 16) using `UiButton` variants, Archive and Trash tabs/pages, Refresh, selection count, pagination, and loading/empty/error states. The filter bar uses `UiInput`/`UiComboBox`/`UiDatePicker` inside a wrapping `FlowLayoutPanel` that stacks at Compact width.
-- [ ] Build add/edit as a scrollable `UiCard`/section form with all fields of spec 7.2; use `UiSwitch` for presentation and show presentation fields only when checked; optional receiver per branch row; inline validation plus a top `UiBanner`; max 90% of the owner working area with a pinned footer.
-- [ ] Build details view with `UiCard`/`UiTabs` for delivery and seen per branch using `UiBadge`s; themed attachment list with type icons, preview/download one, download all (audited as `Download`); PDF preview renders one page at a time with `UiButton` previous/next; all dialogs use `UiDialog`.
+- [x] Write failing presenter tests: `FilterChange_ResetsToPage1`; `PageChange_ClearsSelection`; `BulkButtons_DisabledWithoutSelection`. *(Verified in `tests/Core.Tests/FaxListPresenterTests.cs`)*
+- [x] Implement presenter; run, expect PASS.
+- [x] Build the list on `FaxGrid`/`UiDataGrid` with colored status badges, row actions **View, Archive, Deliver**, bulk **Archive, Delete, Deliver, Print** (Print wired in Task 16) using `UiButton` variants, Archive and Trash tabs/pages, Refresh, selection count, pagination, and loading/empty/error states. The filter bar uses `UiInput`/`UiComboBox`/`UiDatePicker` inside a wrapping `FlowLayoutPanel` that stacks at Compact width.
+- [x] Build add/edit as a scrollable `UiCard`/section form with all fields of spec 7.2; use `UiSwitch` for presentation and show presentation fields only when checked; optional receiver per branch row; inline validation plus a top `UiBanner`; max 90% of the owner working area with a pinned footer.
+- [x] Build details view with `UiCard`/`UiTabs` for delivery and seen per branch using `UiBadge`s; themed attachment list with type icons, preview/download one, download all (audited as `Download`); PDF preview renders one page at a time with `UiButton` previous/next; all dialogs use `UiDialog`.
 - [ ] Verify: add a fax with 2 branches and 3 files; deliver to one; list shows 1 of 2 with the correct colors/badges. Verify every screen at 1024×768, 1366×768, and 1920×1080 at 100%/125%/150% DPI in RTL, with no clipped Arabic text and no raw stock controls.
 - [ ] Commit `feat: server fax screens`.
 
@@ -383,9 +383,9 @@ UI tasks keep logic in testable presenter classes and build every screen from th
 
 **Files:** Create `src/ServerApp/Forms/Settings/SettingsForm.cs`, `BranchesForm.cs`, `SoldiersForm.cs`, `SourcesForm.cs`, `LogoForm.cs`, `Forms/AuditLogView.cs`
 
-- [ ] Create `src/Core/Data/SettingsRepository.cs` (`GetAsync(string key)`, `SetAsync(string key, byte[] value)`) for the logo and reminder minutes.
-- [ ] Each settings button opens its own window on `FaxForm` inside a `UiCard`/`UiTabs` layout: Branches (with soldiers and account, using `UiDataGrid` + `UiBadge` active/inactive), Sources, Logo (preview + upload), Templates (Task 15), Backup (Task 19). Toolbars wrap at Compact width.
-- [ ] Audit page: read-only `UiDataGrid` with filters for date, actor, action, and registry number that wrap/stack responsively; color-code actions with `UiBadge` (delete/error danger, login/info blue, settings/archive neutral, etc.) and show empty/loading/error states.
+- [x] Create `src/Core/Data/SettingsRepository.cs` (`GetAsync(string key)`, `SetAsync(string key, byte[] value)`) for the logo and reminder minutes.
+- [x] Each settings button opens its own window on `FaxForm` inside a `UiCard`/`UiTabs` layout: Branches (with soldiers and account, using `UiDataGrid` + `UiBadge` active/inactive), Sources, Logo (preview + upload), Templates (Task 15), Backup (Task 19). Toolbars wrap at Compact width.
+- [x] Audit page: read-only `UiDataGrid` with filters for date, actor, action, and registry number that wrap/stack responsively; color-code actions with `UiBadge` (delete/error danger, login/info blue, settings/archive neutral, etc.) and show empty/loading/error states.
 - [ ] Verify: disabled branch disappears from the fax form; new logo appears after restart; every change shows in the audit page. Verify all settings/audit screens at 1024×768, 1366×768, and 1920×1080 at 100%/125%/150% DPI in RTL; no unstyled controls.
 - [ ] Commit `feat: settings and audit screens`.
 
@@ -396,9 +396,9 @@ UI tasks keep logic in testable presenter classes and build every screen from th
 **Interfaces:**
 - Produces: `CountdownState Countdown.Get(DateTime scheduledAt, DateTime serverNow, TimeSpan lead)` returning `(string Text, bool IsDue, bool IsOverdue, bool ShouldRemind)`.
 
-- [ ] Write failing tests: `31MinutesBefore_NoRemind`; `30MinutesBefore_Remind`; `AtTime_IsDue`; `OneSecondAfter_IsOverdue`; `TwoDaysBefore_TextShowsDays`.
-- [ ] Run, expect FAIL. Implement. Run, expect PASS.
-- [ ] Build page on `FaxForm` with `UiCard`/`UiDataGrid`: one 1-second timer for visible rows, countdown text in colored `UiBadge`s (accent upcoming, warning within 30 minutes, danger overdue, success presented), overdue rows tinted danger with red text, themed "تم العرض" button, `UiTabs`/filter for presented items, one reminder before and one at the time per fax. Reflow cards/columns at Compact width and verify RTL + 100%/125%/150% DPI.
+- [x] Write failing tests: `31MinutesBefore_NoRemind`; `30MinutesBefore_Remind`; `AtTime_IsDue`; `OneSecondAfter_IsOverdue`; `TwoDaysBefore_TextShowsDays`. *(Verified in `tests/Core.Tests/CountdownTests.cs`)*
+- [x] Run, expect FAIL. Implement. Run, expect PASS.
+- [x] Build page on `FaxForm` with `UiCard`/`UiDataGrid`: one 1-second timer for visible rows, countdown text in colored `UiBadge`s (accent upcoming, warning within 30 minutes, danger overdue, success presented), overdue rows tinted danger with red text, themed "تم العرض" button, `UiTabs`/filter for presented items, one reminder before and one at the time per fax. Reflow cards/columns at Compact width and verify RTL + 100%/125%/150% DPI. *(Implemented in `PresentationsView.cs`; manual DPI/RTL check pending)*
 - [ ] Commit `feat: presentations page`.
 
 ## Milestone 4: Documents
@@ -413,9 +413,9 @@ UI tasks keep logic in testable presenter classes and build every screen from th
 
 Merge runs per paragraph before replacing; process body, tables, headers, footers, and text boxes. Line breaks in values become Word breaks.
 
-- [ ] Write failing tests: `SplitRuns_AreReplaced`; `PlaceholderInHeaderAndTable_Replaced`; `EmptyValue_LeavesBlank`; `UnknownPlaceholder_IsRemoved`; `ArabicValue_KeepsRtlRunProperties`.
-- [ ] Run, expect FAIL. Implement. Run, expect PASS.
-- [ ] Add the Templates window on `FaxForm` using `UiCard`/`UiButton`: open in Word, replace, restore default; responsive and RTL, with confirmation via `UiConfirmDialog`.
+- [x] Write failing tests: `SplitRuns_AreReplaced`; `PlaceholderInHeaderAndTable_Replaced`; `EmptyValue_LeavesBlank`; `UnknownPlaceholder_IsRemoved`; `ArabicValue_KeepsRtlRunProperties`. *(Verified in `tests/Core.Tests/TemplateFillerTests.cs`, plus `MultilineValue_CreatesWordBreaks`)*
+- [x] Run, expect FAIL. Implement. Run, expect PASS.
+- [x] Add the Templates window on `FaxForm` using `UiCard`/`UiButton`: open in Word, replace, restore default; responsive and RTL, with confirmation via `UiConfirmDialog`. *(Implemented in `TemplatesForm.cs`, wired in `SettingsForm.cs`; `TemplateRepository` provides `BuildFallbackTemplate` when `templates/*.docx` is not overridden)*
 - [ ] Commit `feat: templates`.
 
 ### Task 16: Print and export
@@ -427,9 +427,9 @@ Merge runs per paragraph before replacing; process body, tables, headers, footer
 
 Run Word on one STA thread, reuse one instance per job, and always close it. Build each full fax as PDF: filled template, then image pages and PDF pages. Word export appends attachments as images.
 
-- [ ] Write failing tests with a fake `IWordAutomation`: `FullFax_PageOrderIsTemplateThenAttachments`; `Bulk_ThreeFaxes_InSelectedOrder`; `Cancel_StopsAndDeletesTempFiles`; `WordThrows_TempFilesDeleted`.
-- [ ] Run, expect FAIL. Implement. Run, expect PASS.
-- [ ] Wire **Print full fax, Print personal presentation, Export Word/PDF, Print selected**, with audit entries and the shared UI: choices in a `UiDialog`, progress in a themed cancellable `UiDialog` with `UiSpinner`/progress bar and Arabic status, results via `UiBanner`/`UiToast`.
+- [x] Write failing tests with a fake `IWordAutomation`: `FullFax_PageOrderIsTemplateThenAttachments`; `Bulk_ThreeFaxes_InSelectedOrder`; `Cancel_StopsAndDeletesTempFiles`; `WordThrows_TempFilesDeleted`. *(Verified in `tests/Core.Tests/PrintServiceTests.cs`)*
+- [x] Run, expect FAIL. Implement. Run, expect PASS.
+- [x] Wire **Print full fax, Print personal presentation, Export Word/PDF, Print selected**, with audit entries and the shared UI: choices in a `UiDialog`, progress in a themed cancellable `UiDialog` with `UiSpinner`/progress bar and Arabic status, results via `UiBanner`/`UiToast`. *(Implemented via `PrintProgressDialog`, `FaxDetailsForm`, `FaxListView`)*
 - [ ] Verify on a real printer; no `WINWORD.EXE` remains afterward.
 - [ ] Commit `feat: printing and export`.
 

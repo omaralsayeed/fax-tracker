@@ -3,6 +3,7 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net48</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <RootNamespace>FaxTracker.ServerApp</RootNamespace>
     <AssemblyName>FaxTracker.ServerApp</AssemblyName>
   </PropertyGroup>
