@@ -69,16 +69,28 @@ namespace FaxTracker.Core.Ui.Theme
         public static readonly Color BrandGradientStart = ColorTranslator.FromHtml("#4F46E5");
         public static readonly Color BrandGradientEnd = ColorTranslator.FromHtml("#7C3AED");
 
+        public static readonly Color RowAlt = ColorTranslator.FromHtml("#F8FAFC");
+        public static readonly Color Shadow = Color.FromArgb(18, 15, 23, 42);
+
         // Typography
         private const string FontFamilyName = "Segoe UI";
 
         public static readonly Font HeadingLg = new Font(FontFamilyName, 20f, FontStyle.Bold, GraphicsUnit.Point);
-        public static readonly Font HeadingMd = new Font(FontFamilyName, 16f, FontStyle.Bold, GraphicsUnit.Point);
-        public static readonly Font HeadingSm = new Font(FontFamilyName, 13.5f, FontStyle.Bold, GraphicsUnit.Point);
-        public static readonly Font Body = new Font(FontFamilyName, 11f, FontStyle.Regular, GraphicsUnit.Point);
-        public static readonly Font BodyBold = new Font(FontFamilyName, 11f, FontStyle.Bold, GraphicsUnit.Point);
-        public static readonly Font Caption = new Font(FontFamilyName, 9.5f, FontStyle.Regular, GraphicsUnit.Point);
-        public static readonly Font CaptionBold = new Font(FontFamilyName, 9.5f, FontStyle.Bold, GraphicsUnit.Point);
+        public static readonly Font HeadingMd = new Font(FontFamilyName, 16.5f, FontStyle.Bold, GraphicsUnit.Point);
+        public static readonly Font HeadingSm = new Font(FontFamilyName, 13f, FontStyle.Bold, GraphicsUnit.Point);
+        public static readonly Font Body = new Font(FontFamilyName, 10.5f, FontStyle.Regular, GraphicsUnit.Point);
+        public static readonly Font BodyBold = new Font(FontFamilyName, 10.5f, FontStyle.Bold, GraphicsUnit.Point);
+        public static readonly Font Caption = new Font(FontFamilyName, 9f, FontStyle.Regular, GraphicsUnit.Point);
+        public static readonly Font CaptionBold = new Font(FontFamilyName, 9f, FontStyle.Bold, GraphicsUnit.Point);
+        public static readonly Font ButtonFont = new Font(FontFamilyName, 10f, FontStyle.Bold, GraphicsUnit.Point);
+        public static readonly Font TableFont = new Font(FontFamilyName, 10f, FontStyle.Regular, GraphicsUnit.Point);
+        public static readonly Font TableBold = new Font(FontFamilyName, 10f, FontStyle.Bold, GraphicsUnit.Point);
+        public static readonly Font SmallBold = new Font(FontFamilyName, 9f, FontStyle.Bold, GraphicsUnit.Point);
+        public static readonly Font IconFont = new Font("Segoe MDL2 Assets", 11.5f, FontStyle.Regular, GraphicsUnit.Point);
+        public static readonly Font IconFontLg = new Font("Segoe MDL2 Assets", 19f, FontStyle.Regular, GraphicsUnit.Point);
+
+        public static readonly Size ButtonSize = new Size(120, 40);
+        public static readonly Size CompactButtonSize = new Size(96, 36);
 
         // Radii & spacing (DIP)
         public const int RadiusCard = 10;

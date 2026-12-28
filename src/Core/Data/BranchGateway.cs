@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Data;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Dapper;
+using FaxTracker.Core.Documents;
 using FaxTracker.Core.Models;
 
 namespace FaxTracker.Core.Data
@@ -200,6 +202,101 @@ namespace FaxTracker.Core.Data
                     "sp_branch_server_now",
                     commandType: CommandType.StoredProcedure,
                     cancellationToken: cancellationToken)).ConfigureAwait(false);
+        }
+
+        public async Task<IReadOnlyList<Branch>> ListBranchesAsync(CancellationToken cancellationToken = default)
+        {
+            using var conn = await _db.OpenAsync(cancellationToken).ConfigureAwait(false);
+            var rows = await conn.QueryAsync<Branch>(
+                new CommandDefinition(
+                    "sp_branch_list_branches",
+                    commandType: CommandType.StoredProcedure,
+                    cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+            return rows.ToList();
+        }
+
+        public async Task<IReadOnlyList<Source>> ListSourcesAsync(CancellationToken cancellationToken = default)
+        {
+            using var conn = await _db.OpenAsync(cancellationToken).ConfigureAwait(false);
+            var rows = await conn.QueryAsync<Source>(
+                new CommandDefinition(
+                    "sp_branch_list_sources",
+                    commandType: CommandType.StoredProcedure,
+                    cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+            return rows.ToList();
+        }
+
+        public async Task<byte[]?> GetSettingAsync(string key, CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(key))
+                throw new ArgumentException("مفتاح الإعداد مطلوب.", nameof(key));
+
+            using var conn = await _db.OpenAsync(cancellationToken).ConfigureAwait(false);
+            return await conn.ExecuteScalarAsync<byte[]?>(
+                new CommandDefinition(
+                    "sp_branch_get_setting",
+                    new { p_key = key.Trim() },
+                    commandType: CommandType.StoredProcedure,
+                    cancellationToken: cancellationToken)).ConfigureAwait(false);
+        }
+
+        public Task<byte[]?> GetLogoAsync(CancellationToken cancellationToken = default) =>
+            GetSettingAsync(SettingsRepository.LogoKey, cancellationToken);
+
+        public async Task<int> GetReminderMinutesAsync(CancellationToken cancellationToken = default)
+        {
+            var raw = await GetSettingAsync(SettingsRepository.ReminderMinutesKey, cancellationToken).ConfigureAwait(false);
+            if (raw == null || raw.Length == 0)
+                return 30;
+
+            var text = System.Text.Encoding.UTF8.GetString(raw).Trim();
+            return int.TryParse(text, out var minutes) && minutes >= 0 ? minutes : 30;
+        }
+
+        public async Task<byte[]> GetTemplateAsync(TemplateType type, CancellationToken cancellationToken = default)
+        {
+            var key = type == TemplateType.Fax ? "fax" : "presentation";
+            using (var conn = await _db.OpenAsync(cancellationToken).ConfigureAwait(false))
+            {
+                var bytes = await conn.ExecuteScalarAsync<byte[]?>(
+                    new CommandDefinition(
+                        "sp_branch_get_template",
+                        new { p_type = key },
+                        commandType: CommandType.StoredProcedure,
+                        cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+                if (bytes != null && bytes.Length > 0)
+                    return bytes;
+            }
+
+            return TemplateRepository.ReadDefaultBytes(type, Path.Combine(AppContext.BaseDirectory, "templates"));
+        }
+
+        public async Task CopyAttachmentToAsync(int attachmentId, Stream target, CancellationToken cancellationToken = default)
+        {
+            if (target == null)
+                throw new ArgumentNullException(nameof(target));
+
+            using var conn = await _db.OpenAsync(cancellationToken).ConfigureAwait(false);
+            for (var seq = 0; ; seq++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var chunk = await conn.ExecuteScalarAsync<byte[]?>(
+                    new CommandDefinition(
+                        "sp_branch_read_chunk",
+                        new { p_attachment_id = attachmentId, p_seq = seq },
+                        commandType: CommandType.StoredProcedure,
+                        cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+                if (chunk == null || chunk.Length == 0)
+                    break;
+
+                await target.WriteAsync(chunk, 0, chunk.Length, cancellationToken).ConfigureAwait(false);
+                if (chunk.Length < AttachmentRepository.ChunkSizeBytes)
+                    break;
+            }
         }
 
         private sealed class LoginRow

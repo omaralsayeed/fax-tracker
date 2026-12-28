@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Media;
 using System.Windows.Forms;
 using FaxTracker.Core.Ui.Theme;
 
@@ -113,6 +114,7 @@ namespace FaxTracker.Core.Ui.Controls
     public sealed class UiToast : Form
     {
         private readonly System.Windows.Forms.Timer _timer;
+        private readonly bool _drawBorder;
 
         private UiToast(string message, SemanticStatus status)
         {
@@ -139,6 +141,75 @@ namespace FaxTracker.Core.Ui.Controls
             _timer.Tick += (_, _) => Close();
         }
 
+        private UiToast(string title, string message, SemanticStatus status, Action? onClick, int autoDismissMs)
+        {
+            RightToLeft = RightToLeft.Yes;
+            RightToLeftLayout = true;
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            TopMost = true;
+            StartPosition = FormStartPosition.Manual;
+            BackColor = FaxTheme.Surface;
+            Font = FaxTheme.Body;
+            Size = new Size(360, 92);
+            DoubleBuffered = true;
+            _drawBorder = true;
+
+            var style = FaxTheme.Status(status);
+            var accent = new Panel { Dock = DockStyle.Right, Width = 6, BackColor = style.ForeColor };
+            var body = new Panel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = FaxTheme.Surface,
+                Padding = new Padding(14, 10, 14, 10)
+            };
+            var titleLabel = new Label
+            {
+                Dock = DockStyle.Top,
+                Height = 28,
+                Font = FaxTheme.BodyBold,
+                ForeColor = style.ForeColor,
+                BackColor = FaxTheme.Surface,
+                Text = $"{style.IconGlyph}  {title}",
+                TextAlign = ContentAlignment.MiddleLeft,
+                AutoEllipsis = true
+            };
+            var messageLabel = new Label
+            {
+                Dock = DockStyle.Fill,
+                Font = FaxTheme.Body,
+                ForeColor = FaxTheme.Foreground,
+                BackColor = FaxTheme.Surface,
+                Text = message,
+                TextAlign = ContentAlignment.TopLeft,
+                AutoEllipsis = true
+            };
+
+            body.Controls.Add(messageLabel);
+            body.Controls.Add(titleLabel);
+            Controls.Add(body);
+            Controls.Add(accent);
+
+            if (onClick != null)
+            {
+                Cursor = Cursors.Hand;
+                EventHandler handler = (_, _) =>
+                {
+                    var callback = onClick;
+                    Close();
+                    callback();
+                };
+                Click += handler;
+                body.Click += handler;
+                titleLabel.Click += handler;
+                messageLabel.Click += handler;
+            }
+
+            _timer = new System.Windows.Forms.Timer { Interval = autoDismissMs > 0 ? autoDismissMs : 6000 };
+            _timer.Tick += (_, _) => Close();
+            Shown += (_, _) => _timer.Start();
+        }
+
         public static void ShowToast(Form? owner, string message, SemanticStatus status = SemanticStatus.Delivered)
         {
             var toast = new UiToast(message, status);
@@ -148,6 +219,47 @@ namespace FaxTracker.Core.Ui.Controls
             toast.Location = new Point(area.Left + 24, area.Bottom - toast.Height - 24);
             toast.Show(owner);
             toast._timer.Start();
+        }
+
+        /// <summary>
+        /// Shows a themed, borderless, topmost RTL notification near the tray.
+        /// The optional click callback runs after the popup closes (e.g. to open a fax).
+        /// </summary>
+        public static void ShowInteractive(
+            IWin32Window? owner,
+            string title,
+            string message,
+            SemanticStatus status = SemanticStatus.Delivered,
+            Action? onClick = null,
+            int autoDismissMs = 6000,
+            bool playSound = true)
+        {
+            var toast = new UiToast(title, message, status, onClick, autoDismissMs);
+            var screen = owner != null ? Screen.FromHandle(owner.Handle) : Screen.PrimaryScreen;
+            var area = screen?.WorkingArea ?? new Rectangle(0, 0, 1366, 768);
+            toast.Location = new Point(area.Right - toast.Width - 16, area.Bottom - toast.Height - 16);
+            toast.Show();
+            if (playSound)
+            {
+                try
+                {
+                    SystemSounds.Asterisk.Play();
+                }
+                catch
+                {
+                    // Sound is best-effort (e.g. no audio device).
+                }
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            if (_drawBorder)
+            {
+                using var pen = new Pen(FaxTheme.Border, 1f);
+                e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
+            }
         }
 
         protected override void Dispose(bool disposing)

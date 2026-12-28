@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
@@ -11,37 +11,45 @@ namespace FaxTracker.Core.Ui
 {
     public sealed class FilterPanel : UiCard
     {
-        private readonly FlowLayoutPanel _flow;
+        private readonly UiField _searchField;
         private readonly UiInput _searchInput;
-        private readonly UiCheckBox _useFromDate;
-        private readonly UiDatePicker _fromDate;
-        private readonly UiCheckBox _useToDate;
-        private readonly UiDatePicker _toDate;
+        private readonly UiField _deliveredField;
         private readonly UiComboBox _deliveredCombo;
+        private readonly UiField _seenField;
         private readonly UiComboBox _seenCombo;
+        private readonly UiField _presentationField;
         private readonly UiComboBox _presentationCombo;
-        private readonly CheckedListBox _branchesList;
-        private readonly CheckedListBox _sourcesList;
+        private readonly UiField _fromField;
+        private readonly UiDatePicker _fromDate;
+        private readonly UiField _toField;
+        private readonly UiDatePicker _toDate;
+        private readonly UiField _branchesField;
+        private readonly UiButton _branchesButton;
+        private readonly UiField _sourcesField;
+        private readonly UiButton _sourcesButton;
+        private readonly UiButton _applyButton;
+        private readonly UiButton _resetButton;
+        private readonly ContextMenuStrip _branchesMenu;
+        private readonly ContextMenuStrip _sourcesMenu;
+
         private readonly List<Branch> _branches = new List<Branch>();
         private readonly List<Source> _sources = new List<Source>();
+        private readonly HashSet<int> _selectedBranches = new HashSet<int>();
+        private readonly HashSet<int> _selectedSources = new HashSet<int>();
+
+        private const int FieldHeight = 62;
+        private const int RowGap = 8;
+        private const int ColumnGap = 10;
 
         public FilterPanel()
         {
             Dock = DockStyle.Top;
             AutoSize = false;
-            Padding = new Padding(FaxTheme.Space3);
+            Height = 10 + FieldHeight + RowGap + FieldHeight + 10;
+            Padding = new Padding(12, 10, 12, 10);
             Margin = new Padding(0, 0, 0, FaxTheme.Space3);
 
-            _flow = new FlowLayoutPanel
-            {
-                Dock = DockStyle.Fill,
-                AutoSize = false,
-                WrapContents = true,
-                FlowDirection = FlowDirection.LeftToRight,
-                BackColor = FaxTheme.Surface
-            };
-
-            _searchInput = new UiInput { Width = 240, AccessibleName = "بحث بالموضوع أو رقم القيد", Margin = new Padding(4) };
+            _searchInput = new UiInput { AccessibleName = "بحث بالموضوع أو رقم القيد" };
             _searchInput.KeyDown += (_, e) =>
             {
                 if (e.KeyCode == Keys.Enter)
@@ -50,70 +58,78 @@ namespace FaxTracker.Core.Ui
                     Changed?.Invoke(this, BuildFilter());
                 }
             };
+            _searchField = new UiField("بحث (الموضوع أو رقم القيد)", _searchInput);
 
-            _useFromDate = new UiCheckBox { Text = "من:", Margin = new Padding(6, 10, 2, 4) };
-            _fromDate = new UiDatePicker { Width = 130, Enabled = false, Margin = new Padding(2, 4, 6, 4) };
-            _useFromDate.CheckedChanged += (_, _) => _fromDate.Enabled = _useFromDate.Checked;
+            _deliveredCombo = CreateTriStateCombo("الكل", "تم التسليم", "لم يُسلَّم");
+            _deliveredField = new UiField("حالة التسليم", _deliveredCombo);
 
-            _useToDate = new UiCheckBox { Text = "إلى:", Margin = new Padding(6, 10, 2, 4) };
-            _toDate = new UiDatePicker { Width = 130, Enabled = false, Margin = new Padding(2, 4, 6, 4) };
-            _useToDate.CheckedChanged += (_, _) => _toDate.Enabled = _useToDate.Checked;
+            _seenCombo = CreateTriStateCombo("الكل", "تمت المشاهدة", "لم تُشاهد");
+            _seenField = new UiField("حالة المشاهدة", _seenCombo);
 
-            _deliveredCombo = CreateTriStateCombo("التسليم: الكل", "تم التسليم", "لم يُسلَّم");
-            _seenCombo = CreateTriStateCombo("المشاهدة: الكل", "تمت المشاهدة", "لم يُشاهد");
-            _presentationCombo = CreateTriStateCombo("العرض: الكل", "له عرض شخصي", "بدون عرض");
+            _presentationCombo = CreateTriStateCombo("الكل", "له عرض شخصي", "بدون عرض");
+            _presentationField = new UiField("العرض الشخصي", _presentationCombo);
 
-            _branchesList = CreateCheckList(170);
-            _sourcesList = CreateCheckList(170);
-
-            var applyBtn = new UiButton
+            _fromDate = new UiDatePicker
             {
-                Text = "بحث وتصفية",
-                Variant = UiButtonVariant.Primary,
-                Width = 120,
-                Margin = new Padding(6, 4, 4, 4)
+                ShowCheckBox = true,
+                Checked = false,
+                Value = DateTime.Today.AddDays(-30),
+                AccessibleName = "من تاريخ"
             };
-            applyBtn.Click += (_, _) => Changed?.Invoke(this, BuildFilter());
+            _fromField = new UiField("من تاريخ", _fromDate);
 
-            var resetBtn = new UiButton
+            _toDate = new UiDatePicker
+            {
+                ShowCheckBox = true,
+                Checked = false,
+                Value = DateTime.Today,
+                AccessibleName = "إلى تاريخ"
+            };
+            _toField = new UiField("إلى تاريخ", _toDate);
+
+            _branchesButton = CreateMultiSelectButton("الكل", "اختر الأفرع");
+            _branchesField = new UiField("الأفرع", _branchesButton);
+            _branchesMenu = CreateFilterMenu();
+            _branchesButton.Click += (_, _) => ShowMultiSelectMenu(_branchesMenu, _branches, _selectedBranches, _branchesButton, UpdateBranchButtonText);
+
+            _sourcesButton = CreateMultiSelectButton("الكل", "اختر جهات الوارد");
+            _sourcesField = new UiField("جهات الوارد", _sourcesButton);
+            _sourcesMenu = CreateFilterMenu();
+            _sourcesButton.Click += (_, _) => ShowMultiSelectMenu(_sourcesMenu, _sources, _selectedSources, _sourcesButton, UpdateSourceButtonText);
+
+            _applyButton = new UiButton
+            {
+                Text = "تطبيق الفلاتر",
+                Variant = UiButtonVariant.Primary,
+                Height = FaxTheme.ControlHeight
+            };
+            _applyButton.Click += (_, _) => Changed?.Invoke(this, BuildFilter());
+
+            _resetButton = new UiButton
             {
                 Text = "مسح الفلاتر",
                 Variant = UiButtonVariant.Outline,
-                Width = 110,
-                Margin = new Padding(4)
+                Height = FaxTheme.ControlHeight
             };
-            resetBtn.Click += (_, _) =>
+            _resetButton.Click += (_, _) =>
             {
                 Reset();
                 Changed?.Invoke(this, BuildFilter());
             };
 
-            _flow.Controls.Add(WrapLabeled("بحث (الموضوع / رقم القيد)", _searchInput));
-            _flow.Controls.Add(_useFromDate);
-            _flow.Controls.Add(_fromDate);
-            _flow.Controls.Add(_useToDate);
-            _flow.Controls.Add(_toDate);
-            _flow.Controls.Add(_deliveredCombo);
-            _flow.Controls.Add(_seenCombo);
-            _flow.Controls.Add(_presentationCombo);
-            _flow.Controls.Add(WrapLabeled("الأفرع", _branchesList));
-            _flow.Controls.Add(WrapLabeled("جهات الوارد", _sourcesList));
-            _flow.Controls.Add(applyBtn);
-            _flow.Controls.Add(resetBtn);
+            Controls.Add(_searchField);
+            Controls.Add(_deliveredField);
+            Controls.Add(_seenField);
+            Controls.Add(_presentationField);
+            Controls.Add(_fromField);
+            Controls.Add(_toField);
+            Controls.Add(_branchesField);
+            Controls.Add(_sourcesField);
+            Controls.Add(_applyButton);
+            Controls.Add(_resetButton);
 
-            Controls.Add(_flow);
-            Resize += (_, _) => RecalculateHeight();
-            _flow.Layout += (_, _) => RecalculateHeight();
-            RecalculateHeight();
-        }
-
-        private void RecalculateHeight()
-        {
-            var availableWidth = Math.Max(320, ClientSize.Width - Padding.Horizontal);
-            var pref = _flow.GetPreferredSize(new Size(availableWidth, 0));
-            var targetHeight = pref.Height + Padding.Vertical + 6;
-            if (Height != targetHeight)
-                Height = targetHeight;
+            UpdateBranchButtonText();
+            UpdateSourceButtonText();
         }
 
         public event EventHandler<FaxFilter>? Changed;
@@ -122,39 +138,32 @@ namespace FaxTracker.Core.Ui
         {
             _branches.Clear();
             _branches.AddRange(branches);
-            _branchesList.Items.Clear();
-            foreach (var b in branches)
-                _branchesList.Items.Add(b.Name, false);
+            _selectedBranches.RemoveWhere(id => !_branches.Any(b => b.Id == id));
 
             _sources.Clear();
             _sources.AddRange(sources);
-            _sourcesList.Items.Clear();
-            foreach (var s in sources)
-                _sourcesList.Items.Add(s.Name, false);
+            _selectedSources.RemoveWhere(id => !_sources.Any(s => s.Id == id));
+
+            UpdateBranchButtonText();
+            UpdateSourceButtonText();
         }
 
         public FaxFilter BuildFilter()
         {
-            var selectedBranchIds = new List<int>();
-            foreach (int index in _branchesList.CheckedIndices)
-            {
-                if (index >= 0 && index < _branches.Count)
-                    selectedBranchIds.Add(_branches[index].Id);
-            }
+            var selectedBranchIds = _selectedBranches.Count > 0
+                ? _branches.Where(b => _selectedBranches.Contains(b.Id)).Select(b => b.Id).ToList()
+                : null;
 
-            var selectedSourceIds = new List<int>();
-            foreach (int index in _sourcesList.CheckedIndices)
-            {
-                if (index >= 0 && index < _sources.Count)
-                    selectedSourceIds.Add(_sources[index].Id);
-            }
+            var selectedSourceIds = _selectedSources.Count > 0
+                ? _sources.Where(s => _selectedSources.Contains(s.Id)).Select(s => s.Id).ToList()
+                : null;
 
             return new FaxFilter(
                 string.IsNullOrWhiteSpace(_searchInput.Text) ? null : _searchInput.Text.Trim(),
-                _useFromDate.Checked ? _fromDate.Value.Date : null,
-                _useToDate.Checked ? _toDate.Value.Date : null,
-                selectedBranchIds.Count > 0 ? selectedBranchIds : null,
-                selectedSourceIds.Count > 0 ? selectedSourceIds : null,
+                _fromDate.Checked ? _fromDate.Value.Date : null,
+                _toDate.Checked ? _toDate.Value.Date : null,
+                selectedBranchIds,
+                selectedSourceIds,
                 ReadTriState(_deliveredCombo),
                 ReadTriState(_seenCombo),
                 ReadTriState(_presentationCombo));
@@ -163,20 +172,73 @@ namespace FaxTracker.Core.Ui
         public void Reset()
         {
             _searchInput.Text = string.Empty;
-            _useFromDate.Checked = false;
-            _useToDate.Checked = false;
+            _fromDate.Checked = false;
+            _toDate.Checked = false;
             _deliveredCombo.SelectedIndex = 0;
             _seenCombo.SelectedIndex = 0;
             _presentationCombo.SelectedIndex = 0;
-            for (var i = 0; i < _branchesList.Items.Count; i++)
-                _branchesList.SetItemChecked(i, false);
-            for (var i = 0; i < _sourcesList.Items.Count; i++)
-                _sourcesList.SetItemChecked(i, false);
+            _selectedBranches.Clear();
+            _selectedSources.Clear();
+            UpdateBranchButtonText();
+            UpdateSourceButtonText();
+        }
+
+        protected override void OnLayout(LayoutEventArgs levent)
+        {
+            base.OnLayout(levent);
+            if (_searchField == null)
+                return;
+
+            var left = Padding.Left;
+            var right = ClientSize.Width - Padding.Right;
+            var available = Math.Max(200, right - left);
+            var row1Y = Padding.Top;
+            var row2Y = row1Y + FieldHeight + RowGap;
+
+            var gap = ColumnGap;
+            var applyWidth = 118;
+            var resetWidth = 108;
+            var comboWidth = 138;
+
+            var fixedWidth = applyWidth + resetWidth + comboWidth * 3 + gap * 5;
+            if (available - fixedWidth < 180)
+            {
+                gap = 8;
+                applyWidth = 104;
+                resetWidth = 96;
+                comboWidth = 122;
+                fixedWidth = applyWidth + resetWidth + comboWidth * 3 + gap * 5;
+            }
+
+            var searchWidth = Math.Max(140, available - fixedWidth);
+
+            var x = right;
+            Place(_searchField, ref x, row1Y, searchWidth, FieldHeight, gap);
+            Place(_deliveredField, ref x, row1Y, comboWidth, FieldHeight, gap);
+            Place(_seenField, ref x, row1Y, comboWidth, FieldHeight, gap);
+            Place(_presentationField, ref x, row1Y, comboWidth, FieldHeight, gap);
+            Place(_applyButton, ref x, row1Y + 22, applyWidth, 40, gap);
+            Place(_resetButton, ref x, row1Y + 22, resetWidth, 40, gap);
+
+            var dateWidth = available >= 900 ? 184 : 164;
+            var multiWidth = Math.Max(150, (available - dateWidth * 2 - gap * 3) / 2);
+
+            x = right;
+            Place(_fromField, ref x, row2Y, dateWidth, FieldHeight, gap);
+            Place(_toField, ref x, row2Y, dateWidth, FieldHeight, gap);
+            Place(_branchesField, ref x, row2Y, multiWidth, FieldHeight, gap);
+            Place(_sourcesField, ref x, row2Y, multiWidth, FieldHeight, gap);
+        }
+
+        private static void Place(Control control, ref int right, int y, int width, int height, int gap)
+        {
+            control.SetBounds(right - width, y, width, height);
+            right -= width + gap;
         }
 
         private static UiComboBox CreateTriStateCombo(string allLabel, string trueLabel, string falseLabel)
         {
-            var combo = new UiComboBox { Width = 140, Margin = new Padding(4) };
+            var combo = new UiComboBox();
             combo.Items.AddRange(new object[] { allLabel, trueLabel, falseLabel });
             combo.SelectedIndex = 0;
             return combo;
@@ -189,38 +251,143 @@ namespace FaxTracker.Core.Ui
             _ => null
         };
 
-        private static CheckedListBox CreateCheckList(int width) => new CheckedListBox
+        private static UiButton CreateMultiSelectButton(string text, string accessibleName) => new UiButton
         {
-            Width = width,
-            Height = 68,
-            CheckOnClick = true,
-            BorderStyle = BorderStyle.FixedSingle,
-            BackColor = FaxTheme.Surface,
-            ForeColor = FaxTheme.Foreground,
-            Font = FaxTheme.Caption,
-            RightToLeft = RightToLeft.Yes
+            Text = text,
+            Variant = UiButtonVariant.Outline,
+            Height = FaxTheme.ControlHeight,
+            AccessibleName = accessibleName
         };
 
-        private static Panel WrapLabeled(string labelText, Control inner)
+        private static ContextMenuStrip CreateFilterMenu() => new ContextMenuStrip
         {
-            var panel = new Panel
+            RightToLeft = RightToLeft.Yes,
+            Font = FaxTheme.Body,
+            BackColor = FaxTheme.Surface,
+            ForeColor = FaxTheme.Foreground,
+            ShowImageMargin = false,
+            ShowCheckMargin = true,
+            Renderer = new UiMenuRenderer(),
+            AutoClose = false
+        };
+
+        private void ShowMultiSelectMenu(
+            ContextMenuStrip menu,
+            IReadOnlyList<(int Id, string Name)> items,
+            HashSet<int> selected,
+            Control owner,
+            Action refreshLabel)
+        {
+            menu.Items.Clear();
+
+            foreach (var item in items)
             {
-                AutoSize = true,
-                Margin = new Padding(4),
-                BackColor = Color.Transparent
-            };
-            var lbl = new Label
+                var captured = item;
+                var menuItem = new ToolStripMenuItem(captured.Name)
+                {
+                    Checked = selected.Contains(captured.Id),
+                    CheckOnClick = false,
+                    ForeColor = FaxTheme.Foreground,
+                    BackColor = FaxTheme.Surface
+                };
+                menuItem.Click += (_, _) =>
+                {
+                    if (selected.Contains(captured.Id))
+                        selected.Remove(captured.Id);
+                    else
+                        selected.Add(captured.Id);
+                    menuItem.Checked = selected.Contains(captured.Id);
+                    refreshLabel();
+                };
+                menu.Items.Add(menuItem);
+            }
+
+            if (items.Count == 0)
             {
-                Dock = DockStyle.Top,
-                Height = 18,
-                Font = FaxTheme.CaptionBold,
+                menu.Items.Add(new ToolStripMenuItem("لا توجد عناصر متاحة") { Enabled = false });
+            }
+
+            menu.Items.Add(new ToolStripSeparator());
+
+            var clearItem = new ToolStripMenuItem("مسح التحديد")
+            {
                 ForeColor = FaxTheme.MutedForeground,
-                Text = labelText
+                BackColor = FaxTheme.Surface
             };
-            inner.Dock = DockStyle.Top;
-            panel.Controls.Add(inner);
-            panel.Controls.Add(lbl);
-            return panel;
+            clearItem.Click += (_, _) =>
+            {
+                selected.Clear();
+                foreach (ToolStripMenuItem menuItem in menu.Items.OfType<ToolStripMenuItem>())
+                    menuItem.Checked = false;
+                refreshLabel();
+            };
+            menu.Items.Add(clearItem);
+
+            var doneItem = new ToolStripMenuItem("تم")
+            {
+                Font = FaxTheme.BodyBold,
+                ForeColor = FaxTheme.Primary,
+                BackColor = FaxTheme.Surface
+            };
+            doneItem.Click += (_, _) => menu.Close();
+            menu.Items.Add(doneItem);
+
+            menu.Show(owner, new Point(0, owner.Height + 4));
+        }
+
+        private void ShowMultiSelectMenu(
+            ContextMenuStrip menu,
+            IReadOnlyList<Branch> items,
+            HashSet<int> selected,
+            Control owner,
+            Action refreshLabel)
+        {
+            ShowMultiSelectMenu(
+                menu,
+                items.Select(b => (b.Id, b.Name)).ToList(),
+                selected,
+                owner,
+                refreshLabel);
+        }
+
+        private void ShowMultiSelectMenu(
+            ContextMenuStrip menu,
+            IReadOnlyList<Source> items,
+            HashSet<int> selected,
+            Control owner,
+            Action refreshLabel)
+        {
+            ShowMultiSelectMenu(
+                menu,
+                items.Select(s => (s.Id, s.Name)).ToList(),
+                selected,
+                owner,
+                refreshLabel);
+        }
+
+        private void UpdateBranchButtonText()
+        {
+            _branchesButton.Text = _selectedBranches.Count == 0
+                ? "الكل"
+                : $"{_selectedBranches.Count} محدد";
+        }
+
+        private void UpdateSourceButtonText()
+        {
+            _sourcesButton.Text = _selectedSources.Count == 0
+                ? "الكل"
+                : $"{_selectedSources.Count} محدد";
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _branchesMenu.Dispose();
+                _sourcesMenu.Dispose();
+            }
+            base.Dispose(disposing);
         }
     }
 }
+

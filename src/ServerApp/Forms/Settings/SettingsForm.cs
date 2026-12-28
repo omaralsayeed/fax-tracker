@@ -41,7 +41,7 @@ namespace FaxTracker.ServerApp.Forms.Settings
             templatesBtn.Click += (_, _) => { using var f = new TemplatesForm(services); f.ShowDialog(this); };
 
             var backupBtn = CreateTile("النسخ الاحتياطي", UiButtonVariant.Outline);
-            backupBtn.Click += (_, _) => UiDialog.ShowInfo(this, "النسخ الاحتياطي", "سيتم تفعيل النسخ الاحتياطي في المرحلة الخامسة (العمليات).");
+            backupBtn.Click += (_, _) => { using var f = new BackupForm(services); f.ShowDialog(this); };
 
             flow.Controls.Add(branchesBtn);
             flow.Controls.Add(sourcesBtn);

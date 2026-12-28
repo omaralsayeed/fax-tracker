@@ -23,46 +23,109 @@ namespace FaxTracker.ServerApp.Forms.Settings
 
         public SoldiersForm(ServerServices services, Branch branch)
         {
-            _services = services;
-            _branch = branch;
+            _services = services ?? throw new ArgumentNullException(nameof(services));
+            _branch = branch ?? throw new ArgumentNullException(nameof(branch));
             Text = $"المجندون — {branch.Name}";
-            ApplyDialogBounds(null, 760, 620);
+            ApplyDialogBounds(null, 780, 640);
+
+            var header = new UiSectionHeader
+            {
+                Title = "المجندون",
+                Subtitle = $"إدارة المجندين النشطين في {branch.Name} — يظهرون كخيارات للمستلم عند التسليم"
+            };
 
             _banner = new UiBanner { Dock = DockStyle.Top };
 
-            var addCard = new UiCard { Dock = DockStyle.Top, AutoSize = true, Margin = new Padding(0, 0, 0, 10) };
-            var flow = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true };
+            _nameInput = new UiInput { AccessibleName = "اسم المجند" };
+            _mobileInput = new UiInput { AccessibleName = "رقم الهاتف" };
+            _dischargePicker = new UiDatePicker { Value = DateTime.Today.AddMonths(6), AccessibleName = "تاريخ التسريح" };
 
-            _nameInput = new UiInput { Width = 200, AccessibleName = "اسم المجند", Margin = new Padding(4) };
-            _mobileInput = new UiInput { Width = 150, AccessibleName = "رقم الهاتف", Margin = new Padding(4) };
-            _dischargePicker = new UiDatePicker { Width = 150, Value = DateTime.Today.AddMonths(6), Margin = new Padding(4) };
-
-            var addBtn = new UiButton { Text = "إضافة مجند", Variant = UiButtonVariant.Primary, Width = 120, Margin = new Padding(4) };
+            var addBtn = MakeButton("إضافة مجند", UiButtonVariant.Primary, 112);
             addBtn.Click += async (_, _) => await AddAsync();
 
-            var editBtn = new UiButton { Text = "تحديث المحدد", Variant = UiButtonVariant.Outline, Width = 120, Margin = new Padding(4) };
+            var editBtn = MakeButton("تحديث المحدد", UiButtonVariant.Outline, 122);
             editBtn.Click += async (_, _) => await UpdateSelectedAsync();
 
-            flow.Controls.Add(Wrap("الاسم *", _nameInput));
-            flow.Controls.Add(Wrap("الهاتف", _mobileInput));
-            flow.Controls.Add(Wrap("تاريخ التسريح", _dischargePicker));
+            var flow = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = true,
+                BackColor = Color.Transparent,
+                Padding = new Padding(0)
+            };
+            flow.Controls.Add(MakeField("الاسم *", _nameInput, 200));
+            flow.Controls.Add(MakeField("الهاتف", _mobileInput, 150));
+            flow.Controls.Add(MakeField("تاريخ التسريح", _dischargePicker, 150));
             flow.Controls.Add(addBtn);
             flow.Controls.Add(editBtn);
+
+            var addCard = new UiCard
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Margin = new Padding(0),
+                Padding = new Padding(16, 12, 16, 12)
+            };
             addCard.Controls.Add(flow);
 
-            var gridCard = new UiCard { Dock = DockStyle.Fill };
+            var gridCard = new UiCard
+            {
+                Dock = DockStyle.Fill,
+                Margin = new Padding(0, FaxTheme.Space3, 0, 0),
+                Padding = new Padding(12, 10, 12, 10)
+            };
             _grid = new UiDataGrid();
-            _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Name", HeaderText = "الاسم" });
-            _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Mobile", HeaderText = "الهاتف" });
-            _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "DischargeDate", HeaderText = "تاريخ التسريح" });
+            _grid.Columns.Add(CreateFillColumn("Name", "الاسم", 48, 180));
+            _grid.Columns.Add(CreateFillColumn("Mobile", "الهاتف", 24, 120));
+            _grid.Columns.Add(CreateFillColumn("DischargeDate", "تاريخ التسريح", 28, 130));
             _grid.SelectionChanged += (_, _) => PopulateFromSelection();
             gridCard.Controls.Add(_grid);
 
             Controls.Add(gridCard);
             Controls.Add(addCard);
             Controls.Add(_banner);
+            Controls.Add(header);
 
             Shown += async (_, _) => await LoadAsync();
+        }
+
+        private static UiButton MakeButton(string text, UiButtonVariant variant, int width)
+        {
+            return new UiButton
+            {
+                Text = text,
+                Variant = variant,
+                Width = width,
+                Height = FaxTheme.ControlHeight,
+                Margin = new Padding(0, 22, FaxTheme.Space2, 0)
+            };
+        }
+
+        private static UiField MakeField(string label, Control control, int width)
+        {
+            return new UiField(label, control)
+            {
+                Width = width,
+                Margin = new Padding(0, 0, FaxTheme.Space2, 0)
+            };
+        }
+
+        private static DataGridViewTextBoxColumn CreateFillColumn(string name, string header, float weight, int minWidth)
+        {
+            return new DataGridViewTextBoxColumn
+            {
+                Name = name,
+                HeaderText = header,
+                ReadOnly = true,
+                SortMode = DataGridViewColumnSortMode.NotSortable,
+                AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill,
+                FillWeight = weight,
+                MinimumWidth = minWidth
+            };
         }
 
         private async Task LoadAsync()
@@ -118,16 +181,6 @@ namespace FaxTracker.ServerApp.Forms.Settings
                 await LoadAsync();
                 UiToast.ShowToast(this, "تم تحديث بيانات المجند.");
             });
-        }
-
-        private static Panel Wrap(string label, Control inner)
-        {
-            var p = new Panel { AutoSize = true, BackColor = Color.Transparent, Margin = new Padding(4) };
-            var l = new Label { Dock = DockStyle.Top, Height = 18, Font = FaxTheme.CaptionBold, ForeColor = FaxTheme.MutedForeground, Text = label };
-            inner.Dock = DockStyle.Top;
-            p.Controls.Add(inner);
-            p.Controls.Add(l);
-            return p;
         }
     }
 }

@@ -112,15 +112,29 @@ namespace FaxTracker.Core.Documents
 
                     if (type == TemplateType.Fax && fax.Attachments.Count > 0)
                     {
-                        var images = await LoadAttachmentImagesAsync(fax, cancellationToken).ConfigureAwait(false);
-                        if (images.Count > 0)
+                        // Render the template, then add every attachment page after it.
+                        var templatePdfPath = Path.Combine(tempDir, $"tpl_{i}.pdf");
+                        var combinedPdfPath = Path.Combine(tempDir, $"print_{i}.pdf");
+                        await word.ToPdfAsync(docxPath, templatePdfPath, cancellationToken).ConfigureAwait(false);
+
+                        using (var combined = new PdfDocument())
                         {
-                            using var fs = File.Open(docxPath, FileMode.Open, FileAccess.ReadWrite);
-                            TemplateFiller.AppendImages(fs, images);
+                            using (var tplStream = File.OpenRead(templatePdfPath))
+                            {
+                                PdfTools.AppendPdfPages(combined, tplStream);
+                            }
+
+                            await AppendAttachmentPagesAsync(combined, fax, cancellationToken).ConfigureAwait(false);
+                            combined.Save(combinedPdfPath);
                         }
+
+                        await word.PrintAsync(combinedPdfPath, printerName, cancellationToken).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        await word.PrintAsync(docxPath, printerName, cancellationToken).ConfigureAwait(false);
                     }
 
-                    await word.PrintAsync(docxPath, printerName, cancellationToken).ConfigureAwait(false);
                     progress?.Report((int)Math.Round((i + 1) * 100.0 / faxes.Count));
                 }
             }
@@ -178,6 +192,13 @@ namespace FaxTracker.Core.Documents
                 PdfTools.AppendPdfPages(combined, tplStream);
             }
 
+            await AppendAttachmentPagesAsync(combined, fax, cancellationToken).ConfigureAwait(false);
+            combined.Save(combinedPdfPath);
+            return combinedPdfPath;
+        }
+
+        private async Task AppendAttachmentPagesAsync(PdfDocument target, FaxDetails fax, CancellationToken cancellationToken)
+        {
             foreach (var att in fax.Attachments)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -186,13 +207,10 @@ namespace FaxTracker.Core.Documents
                 ms.Position = 0;
 
                 if (string.Equals(att.Type, "application/pdf", StringComparison.OrdinalIgnoreCase))
-                    PdfTools.AppendPdfPages(combined, ms);
+                    PdfTools.AppendPdfPages(target, ms);
                 else
-                    PdfTools.AppendImageAsPage(combined, ms);
+                    PdfTools.AppendImageAsPage(target, ms);
             }
-
-            combined.Save(combinedPdfPath);
-            return combinedPdfPath;
         }
 
         private async Task<List<byte[]>> LoadAttachmentImagesAsync(FaxDetails fax, CancellationToken cancellationToken)

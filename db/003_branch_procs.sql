@@ -587,6 +587,115 @@ BEGIN
     );
 END$$
 
+DROP PROCEDURE IF EXISTS sp_branch_list_branches$$
+CREATE PROCEDURE sp_branch_list_branches()
+SQL SECURITY DEFINER
+BEGIN
+    DECLARE v_username VARCHAR(128);
+    DECLARE v_branch_id INT DEFAULT 0;
+
+    SET v_username = SUBSTRING_INDEX(USER(), '@', 1);
+    SELECT COALESCE((
+        SELECT id FROM branches
+        WHERE db_username = v_username AND is_active = 1
+        LIMIT 1
+    ), 0) INTO v_branch_id;
+
+    IF v_branch_id = 0 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'الحساب معطل أو غير مصرح له';
+    END IF;
+
+    SELECT
+        id AS Id,
+        name AS Name,
+        '' AS DbUsername,
+        is_active AS IsActive
+    FROM branches
+    WHERE is_active = 1
+    ORDER BY name;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_branch_list_sources$$
+CREATE PROCEDURE sp_branch_list_sources()
+SQL SECURITY DEFINER
+BEGIN
+    DECLARE v_username VARCHAR(128);
+    DECLARE v_branch_id INT DEFAULT 0;
+
+    SET v_username = SUBSTRING_INDEX(USER(), '@', 1);
+    SELECT COALESCE((
+        SELECT id FROM branches
+        WHERE db_username = v_username AND is_active = 1
+        LIMIT 1
+    ), 0) INTO v_branch_id;
+
+    IF v_branch_id = 0 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'الحساب معطل أو غير مصرح له';
+    END IF;
+
+    SELECT
+        id AS Id,
+        name AS Name
+    FROM sources
+    ORDER BY name;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_branch_get_setting$$
+CREATE PROCEDURE sp_branch_get_setting(IN p_key VARCHAR(64))
+SQL SECURITY DEFINER
+BEGIN
+    DECLARE v_username VARCHAR(128);
+    DECLARE v_branch_id INT DEFAULT 0;
+
+    SET v_username = SUBSTRING_INDEX(USER(), '@', 1);
+    SELECT COALESCE((
+        SELECT id FROM branches
+        WHERE db_username = v_username AND is_active = 1
+        LIMIT 1
+    ), 0) INTO v_branch_id;
+
+    IF v_branch_id = 0 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'الحساب معطل أو غير مصرح له';
+    END IF;
+
+    IF p_key NOT IN ('logo', 'reminder_minutes') THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'الإعداد المطلوب غير متاح للفرع';
+    END IF;
+
+    SELECT `value`
+    FROM settings
+    WHERE `key` = p_key
+    LIMIT 1;
+END$$
+
+DROP PROCEDURE IF EXISTS sp_branch_get_template$$
+CREATE PROCEDURE sp_branch_get_template(IN p_type VARCHAR(32))
+SQL SECURITY DEFINER
+BEGIN
+    DECLARE v_username VARCHAR(128);
+    DECLARE v_branch_id INT DEFAULT 0;
+
+    SET v_username = SUBSTRING_INDEX(USER(), '@', 1);
+    SELECT COALESCE((
+        SELECT id FROM branches
+        WHERE db_username = v_username AND is_active = 1
+        LIMIT 1
+    ), 0) INTO v_branch_id;
+
+    IF v_branch_id = 0 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'الحساب معطل أو غير مصرح له';
+    END IF;
+
+    IF p_type NOT IN ('fax', 'presentation') THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'القالب المطلوب غير متاح للفرع';
+    END IF;
+
+    SELECT `file`
+    FROM templates
+    WHERE `type` = p_type
+    LIMIT 1;
+END$$
+
 DELIMITER ;
 
 GRANT EXECUTE ON PROCEDURE sp_branch_login TO fax_branch;
@@ -598,3 +707,7 @@ GRANT EXECUTE ON PROCEDURE sp_branch_read_chunk TO fax_branch;
 GRANT EXECUTE ON PROCEDURE sp_branch_deliver TO fax_branch;
 GRANT EXECUTE ON PROCEDURE sp_branch_new_since TO fax_branch;
 GRANT EXECUTE ON PROCEDURE sp_branch_log TO fax_branch;
+GRANT EXECUTE ON PROCEDURE sp_branch_list_branches TO fax_branch;
+GRANT EXECUTE ON PROCEDURE sp_branch_list_sources TO fax_branch;
+GRANT EXECUTE ON PROCEDURE sp_branch_get_setting TO fax_branch;
+GRANT EXECUTE ON PROCEDURE sp_branch_get_template TO fax_branch;

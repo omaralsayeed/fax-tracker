@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 using FaxTracker.Core.Ui.Theme;
 
@@ -22,29 +23,32 @@ namespace FaxTracker.Core.Ui.Controls
 
     public sealed class UiNavRail : Panel
     {
-        private readonly FlowLayoutPanel _itemsPanel;
-        private readonly List<(UiNavItem Item, UiButton Button)> _buttons = new List<(UiNavItem, UiButton)>();
+        private const int ExpandedWidth = 228;
+        private const int CollapsedWidth = 68;
+        private const int ItemHeight = 44;
+        private const int ItemGap = 6;
+        private const int TopOffset = 54;
+
+        private readonly List<UiNavItem> _items = new List<UiNavItem>();
+        private readonly ToolTip _toolTip = new ToolTip();
         private string? _selectedKey;
         private bool _collapsed;
+        private int _hoverIndex = -1;
 
         public UiNavRail()
         {
+            SetStyle(
+                ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.OptimizedDoubleBuffer |
+                ControlStyles.ResizeRedraw |
+                ControlStyles.UserPaint,
+                true);
+
             RightToLeft = RightToLeft.Yes;
             BackColor = FaxTheme.Surface;
             Dock = DockStyle.Left;
-            Width = 220;
-            Padding = new Padding(FaxTheme.Space2, FaxTheme.Space3, FaxTheme.Space2, FaxTheme.Space3);
-
-            _itemsPanel = new FlowLayoutPanel
-            {
-                Dock = DockStyle.Fill,
-                FlowDirection = FlowDirection.TopDown,
-                WrapContents = false,
-                AutoScroll = true,
-                BackColor = Color.Transparent
-            };
-
-            Controls.Add(_itemsPanel);
+            Width = ExpandedWidth;
+            TabStop = false;
         }
 
         public event EventHandler<string>? SelectedChanged;
@@ -56,64 +60,204 @@ namespace FaxTracker.Core.Ui.Controls
             {
                 if (_collapsed == value) return;
                 _collapsed = value;
-                Width = _collapsed ? 64 : 220;
-                RefreshButtonTexts();
+                Width = _collapsed ? CollapsedWidth : ExpandedWidth;
+                _toolTip.Hide(this);
+                Invalidate();
             }
         }
 
         public void SetItems(IEnumerable<UiNavItem> items, string? selectedKey = null)
         {
-            _itemsPanel.Controls.Clear();
-            _buttons.Clear();
-
-            foreach (var item in items)
-            {
-                var btn = new UiButton
-                {
-                    Variant = UiButtonVariant.Ghost,
-                    Width = _collapsed ? 48 : 200,
-                    Height = 42,
-                    Margin = new Padding(0, 0, 0, FaxTheme.Space1),
-                    AccessibleName = item.Label,
-                    Tag = item.Key
-                };
-                btn.Click += (_, _) => Select(item.Key);
-                _buttons.Add((item, btn));
-                _itemsPanel.Controls.Add(btn);
-            }
+            _items.Clear();
+            _items.AddRange(items);
+            _hoverIndex = -1;
 
             if (selectedKey != null)
-                Select(selectedKey, raiseEvent: false);
-            else if (_buttons.Count > 0)
-                Select(_buttons[0].Item.Key, raiseEvent: false);
+                _selectedKey = selectedKey;
+            else if (_items.Count > 0)
+                _selectedKey = _items[0].Key;
 
-            RefreshButtonTexts();
+            Invalidate();
         }
 
         public void Select(string key, bool raiseEvent = true)
         {
+            if (string.Equals(_selectedKey, key, StringComparison.Ordinal))
+                return;
+
             _selectedKey = key;
-            RefreshButtonTexts();
+            Invalidate();
             if (raiseEvent)
                 SelectedChanged?.Invoke(this, key);
         }
 
-        protected override void OnPaint(PaintEventArgs e)
+        private Rectangle ItemBounds(int index)
         {
-            base.OnPaint(e);
-            using var pen = new Pen(FaxTheme.Border, 1f);
-            e.Graphics.DrawLine(pen, 0, 0, 0, Height);
+            var width = _collapsed ? 48 : Math.Max(1, Width - 24);
+            var x = _collapsed ? (Width - width) / 2 : 12;
+            var y = TopOffset + index * (ItemHeight + ItemGap);
+            return new Rectangle(x, y, width, ItemHeight);
         }
 
-        private void RefreshButtonTexts()
+        private int HitTest(Point point)
         {
-            foreach (var (item, btn) in _buttons)
+            for (var i = 0; i < _items.Count; i++)
             {
-                var active = string.Equals(item.Key, _selectedKey, StringComparison.Ordinal);
-                btn.Width = _collapsed ? 48 : 200;
-                btn.Text = _collapsed ? item.IconGlyph : $"{item.IconGlyph}  {item.Label}";
-                btn.Variant = active ? UiButtonVariant.Primary : UiButtonVariant.Ghost;
+                if (ItemBounds(i).Contains(point))
+                    return i;
             }
+            return -1;
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            var hit = HitTest(e.Location);
+            if (hit != _hoverIndex)
+            {
+                _hoverIndex = hit;
+                Cursor = hit >= 0 ? Cursors.Hand : Cursors.Default;
+                Invalidate();
+            }
+
+            if (_collapsed && hit >= 0)
+            {
+                _toolTip.Show(_items[hit].Label, this, e.X + 12, e.Y + 18, 1800);
+            }
+            else if (_collapsed)
+            {
+                _toolTip.Hide(this);
+            }
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            base.OnMouseLeave(e);
+            if (_hoverIndex != -1)
+            {
+                _hoverIndex = -1;
+                Cursor = Cursors.Default;
+                Invalidate();
+            }
+            _toolTip.Hide(this);
+        }
+
+        protected override void OnMouseClick(MouseEventArgs e)
+        {
+            base.OnMouseClick(e);
+            if (e.Button != MouseButtons.Left)
+                return;
+
+            var hit = HitTest(e.Location);
+            if (hit >= 0)
+                Select(_items[hit].Key);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            g.Clear(BackColor);
+
+            using (var pen = new Pen(FaxTheme.Border, 1f))
+                g.DrawLine(pen, 0, 0, 0, Height);
+
+            if (!_collapsed)
+            {
+                var titleRect = new Rectangle(16, 16, Math.Max(1, Width - 32), 24);
+                TextRenderer.DrawText(
+                    g,
+                    "القائمة الرئيسية",
+                    FaxTheme.CaptionBold,
+                    titleRect,
+                    FaxTheme.MutedForeground,
+                    TextFormatFlags.Right |
+                    TextFormatFlags.VerticalCenter |
+                    TextFormatFlags.RightToLeft |
+                    TextFormatFlags.NoPrefix);
+            }
+
+            for (var i = 0; i < _items.Count; i++)
+            {
+                var item = _items[i];
+                var bounds = ItemBounds(i);
+                var active = string.Equals(item.Key, _selectedKey, StringComparison.Ordinal);
+                var hovered = i == _hoverIndex;
+
+                if (active)
+                {
+                    using var shadowPath = FaxTheme.CreateRoundedRect(
+                        new Rectangle(bounds.X, bounds.Y + 2, bounds.Width, bounds.Height),
+                        FaxTheme.RadiusControl);
+                    using var shadow = new SolidBrush(Color.FromArgb(28, FaxTheme.Primary));
+                    g.FillPath(shadow, shadowPath);
+
+                    using var path = FaxTheme.CreateRoundedRect(bounds, FaxTheme.RadiusControl);
+                    using var brush = new SolidBrush(FaxTheme.Primary);
+                    g.FillPath(brush, path);
+                }
+                else if (hovered)
+                {
+                    using var path = FaxTheme.CreateRoundedRect(bounds, FaxTheme.RadiusControl);
+                    using var brush = new SolidBrush(FaxTheme.SurfaceMuted);
+                    g.FillPath(brush, path);
+                }
+
+                var iconColor = active
+                    ? Color.White
+                    : hovered ? FaxTheme.Primary : FaxTheme.MutedForeground;
+                var textColor = active
+                    ? Color.White
+                    : hovered ? FaxTheme.Foreground : FaxTheme.Foreground;
+
+                if (_collapsed)
+                {
+                    var iconRect = new Rectangle(bounds.X, bounds.Y, bounds.Width, bounds.Height);
+                    TextRenderer.DrawText(
+                        g,
+                        item.IconGlyph,
+                        FaxTheme.IconFont,
+                        iconRect,
+                        iconColor,
+                        TextFormatFlags.HorizontalCenter |
+                        TextFormatFlags.VerticalCenter |
+                        TextFormatFlags.NoPrefix);
+                }
+                else
+                {
+                    var iconRect = new Rectangle(bounds.Right - 38, bounds.Y, 26, bounds.Height);
+                    TextRenderer.DrawText(
+                        g,
+                        item.IconGlyph,
+                        FaxTheme.IconFont,
+                        iconRect,
+                        iconColor,
+                        TextFormatFlags.HorizontalCenter |
+                        TextFormatFlags.VerticalCenter |
+                        TextFormatFlags.NoPrefix);
+
+                    var textRect = new Rectangle(bounds.Left + 14, bounds.Y, Math.Max(1, bounds.Width - 54), bounds.Height);
+                    TextRenderer.DrawText(
+                        g,
+                        item.Label,
+                        FaxTheme.BodyBold,
+                        textRect,
+                        textColor,
+                        TextFormatFlags.Right |
+                        TextFormatFlags.VerticalCenter |
+                        TextFormatFlags.RightToLeft |
+                        TextFormatFlags.EndEllipsis |
+                        TextFormatFlags.NoPrefix);
+                }
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                _toolTip.Dispose();
+            base.Dispose(disposing);
         }
     }
 
@@ -127,8 +271,9 @@ namespace FaxTracker.Core.Ui.Controls
             RightToLeft = RightToLeft.Yes;
             BackColor = Color.Transparent;
             AutoSize = true;
+            AutoSizeMode = AutoSizeMode.GrowAndShrink;
             WrapContents = true;
-            FlowDirection = FlowDirection.LeftToRight;
+            FlowDirection = FlowDirection.RightToLeft;
             Margin = new Padding(0);
         }
 
@@ -141,13 +286,14 @@ namespace FaxTracker.Core.Ui.Controls
 
             foreach (var (key, label) in tabs)
             {
+                var width = Math.Max(104, TextRenderer.MeasureText(label, FaxTheme.BodyBold).Width + 30);
                 var btn = new UiButton
                 {
                     Text = label,
                     Height = FaxTheme.CompactControlHeight,
                     MinimumSize = new Size(90, FaxTheme.CompactControlHeight),
                     AutoSize = false,
-                    Width = Math.Max(104, TextRenderer.MeasureText(label, FaxTheme.BodyBold).Width + 28),
+                    Width = width,
                     Margin = new Padding(FaxTheme.Space1, 0, FaxTheme.Space1, FaxTheme.Space1)
                 };
                 btn.Click += (_, _) => Select(key);
@@ -163,13 +309,14 @@ namespace FaxTracker.Core.Ui.Controls
 
         public void Select(string key, bool raiseEvent = true)
         {
+            var changed = !string.Equals(_selectedKey, key, StringComparison.Ordinal);
             _selectedKey = key;
             foreach (var (tabKey, btn) in _tabs)
                 btn.Variant = string.Equals(tabKey, _selectedKey, StringComparison.Ordinal)
                     ? UiButtonVariant.Primary
                     : UiButtonVariant.Outline;
 
-            if (raiseEvent)
+            if (raiseEvent && changed)
                 SelectedChanged?.Invoke(this, key);
         }
     }
@@ -186,7 +333,7 @@ namespace FaxTracker.Core.Ui.Controls
         {
             RightToLeft = RightToLeft.Yes;
             BackColor = Color.Transparent;
-            Height = FaxTheme.ControlHeight + 8;
+            Height = FaxTheme.ControlHeight + 14;
             Dock = DockStyle.Bottom;
 
             _prevButton = new UiButton
@@ -195,7 +342,7 @@ namespace FaxTracker.Core.Ui.Controls
                 Variant = UiButtonVariant.Outline,
                 Width = 96,
                 Height = FaxTheme.CompactControlHeight,
-                Dock = DockStyle.Left
+                Dock = DockStyle.Right
             };
             _prevButton.Click += (_, _) =>
             {
@@ -209,7 +356,7 @@ namespace FaxTracker.Core.Ui.Controls
                 Variant = UiButtonVariant.Outline,
                 Width = 96,
                 Height = FaxTheme.CompactControlHeight,
-                Dock = DockStyle.Right
+                Dock = DockStyle.Left
             };
             _nextButton.Click += (_, _) =>
             {
@@ -222,7 +369,8 @@ namespace FaxTracker.Core.Ui.Controls
                 Dock = DockStyle.Fill,
                 Font = FaxTheme.Body,
                 ForeColor = FaxTheme.MutedForeground,
-                TextAlign = ContentAlignment.MiddleCenter
+                TextAlign = ContentAlignment.MiddleCenter,
+                UseMnemonic = false
             };
 
             Controls.Add(_statusLabel);
@@ -239,7 +387,33 @@ namespace FaxTracker.Core.Ui.Controls
             _totalPages = Math.Max(1, (int)Math.Ceiling(totalItems / (double)Math.Max(1, pageSize)));
             _prevButton.Enabled = _page > 1;
             _nextButton.Enabled = _page < _totalPages;
-            _statusLabel.Text = $"صفحة {_page} من {_totalPages} — الإجمالي: {totalItems}";
+            _statusLabel.Text = $"صفحة {_page} من {_totalPages}  •  الإجمالي: {totalItems}";
         }
+    }
+
+    /// <summary>Themed renderer/colour table for context menus and tray menus.</summary>
+    public sealed class UiMenuRenderer : ToolStripProfessionalRenderer
+    {
+        public UiMenuRenderer() : base(new UiMenuColorTable())
+        {
+            RoundedEdges = false;
+        }
+    }
+
+    public sealed class UiMenuColorTable : ProfessionalColorTable
+    {
+        public override Color ToolStripDropDownBackground => FaxTheme.Surface;
+        public override Color MenuBorder => FaxTheme.Border;
+        public override Color MenuItemBorder => FaxTheme.Border;
+        public override Color MenuItemSelected => FaxTheme.PrimarySoft;
+        public override Color MenuItemSelectedGradientBegin => FaxTheme.PrimarySoft;
+        public override Color MenuItemSelectedGradientEnd => FaxTheme.PrimarySoft;
+        public override Color MenuItemPressedGradientBegin => FaxTheme.PrimarySoft;
+        public override Color MenuItemPressedGradientEnd => FaxTheme.PrimarySoft;
+        public override Color ImageMarginGradientBegin => FaxTheme.Surface;
+        public override Color ImageMarginGradientMiddle => FaxTheme.Surface;
+        public override Color ImageMarginGradientEnd => FaxTheme.Surface;
+        public override Color SeparatorDark => FaxTheme.Border;
+        public override Color SeparatorLight => FaxTheme.Border;
     }
 }

@@ -21,11 +21,16 @@ namespace FaxTracker.ServerApp.Forms
         private readonly UiDataGrid _grid;
         private readonly UiPagination _pagination;
         private readonly UiEmptyState _emptyState;
+        private readonly UiBanner _banner;
+        private readonly UiButton _refreshBtn;
+        private readonly UiButton _markBtn;
         private readonly System.Windows.Forms.Timer _tickTimer;
         private readonly HashSet<int> _leadRemindedIds = new HashSet<int>();
         private readonly HashSet<int> _dueRemindedIds = new HashSet<int>();
         private readonly List<FaxRow> _visibleRows = new List<FaxRow>();
+        private readonly Dictionary<int, (string Text, SemanticStatus Status)> _countdownStates = new Dictionary<int, (string, SemanticStatus)>();
         private bool _showPresented;
+        private bool _loading;
         private int _page = 1;
         private DateTime _serverBaseTime = DateTime.Now;
         private DateTime _clientSyncTime = DateTime.UtcNow;
@@ -33,7 +38,7 @@ namespace FaxTracker.ServerApp.Forms
 
         public PresentationsView(ServerServices services)
         {
-            _services = services;
+            _services = services ?? throw new ArgumentNullException(nameof(services));
             RightToLeft = RightToLeft.Yes;
             Dock = DockStyle.Fill;
             BackColor = FaxTheme.Background;
@@ -44,13 +49,17 @@ namespace FaxTracker.ServerApp.Forms
                 Subtitle = "متابعة المواعيد بالعد التنازلي حسب توقيت الخادم والتنبيه قبل الموعد"
             };
 
+            _banner = new UiBanner { Dock = DockStyle.Top };
+
             var toolbar = new FlowLayoutPanel
             {
                 Dock = DockStyle.Top,
                 AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 WrapContents = true,
+                FlowDirection = FlowDirection.LeftToRight,
                 BackColor = Color.Transparent,
-                Padding = new Padding(0, 0, 0, FaxTheme.Space2)
+                Padding = new Padding(0, 0, 0, FaxTheme.Space3)
             };
 
             _tabs = new UiTabs();
@@ -62,24 +71,40 @@ namespace FaxTracker.ServerApp.Forms
                 await LoadAsync();
             };
 
-            var refreshBtn = new UiButton { Text = "تحديث", Variant = UiButtonVariant.Outline, Width = 96, Height = FaxTheme.CompactControlHeight };
-            refreshBtn.Click += async (_, _) => await LoadAsync();
+            _refreshBtn = new UiButton
+            {
+                Text = "تحديث",
+                LoadingText = "جارٍ التحديث...",
+                Variant = UiButtonVariant.Outline,
+                Width = 112,
+                Height = FaxTheme.CompactControlHeight,
+                Margin = new Padding(0, 2, FaxTheme.Space3, 0)
+            };
+            _refreshBtn.Click += async (_, _) => await LoadAsync();
 
-            var markBtn = new UiButton { Text = "تم العرض", Variant = UiButtonVariant.Primary, Width = 115, Height = FaxTheme.CompactControlHeight };
-            markBtn.Click += async (_, _) => await MarkSelectedPresentedAsync();
+            _markBtn = new UiButton
+            {
+                Text = "تسجيل تم العرض",
+                Variant = UiButtonVariant.Primary,
+                Width = 132,
+                Height = FaxTheme.CompactControlHeight,
+                Margin = new Padding(0, 2, 0, 0)
+            };
+            _markBtn.Click += async (_, _) => await MarkSelectedPresentedAsync();
 
             toolbar.Controls.Add(_tabs);
-            toolbar.Controls.Add(refreshBtn);
-            toolbar.Controls.Add(markBtn);
+            toolbar.Controls.Add(_refreshBtn);
+            toolbar.Controls.Add(_markBtn);
 
             var gridCard = new UiCard { Dock = DockStyle.Fill, Padding = new Padding(FaxTheme.Space2) };
             _grid = new UiDataGrid();
-            _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "RegistryNo", HeaderText = "رقم القيد", FillWeight = 15 });
-            _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Subject", HeaderText = "الموضوع", FillWeight = 28 });
-            _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "SourceName", HeaderText = "جهة الوارد", FillWeight = 14 });
-            _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "ScheduledAt", HeaderText = "موعد العرض", FillWeight = 16 });
-            _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Countdown", HeaderText = "الوقت المتبقي", FillWeight = 17 });
-            _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Status", HeaderText = "الحالة", FillWeight = 10 });
+            _grid.Columns.Add(CreateFillColumn("RegistryNo", "رقم القيد", 14, 104));
+            _grid.Columns.Add(CreateFillColumn("Subject", "الموضوع", 30, 160));
+            _grid.Columns.Add(CreateFillColumn("SourceName", "جهة الوارد", 14, 110));
+            _grid.Columns.Add(CreateFillColumn("ScheduledAt", "موعد العرض", 16, 136));
+            _grid.Columns.Add(CreateFillColumn("Countdown", "الوقت المتبقي", 14, 112));
+            _grid.Columns.Add(CreateFillColumn("Status", "الحالة", 12, 96));
+            _grid.CellPainting += Grid_CellPainting;
             _grid.CellDoubleClick += async (_, e) =>
             {
                 if (e.RowIndex >= 0 && e.RowIndex < _visibleRows.Count)
@@ -94,7 +119,12 @@ namespace FaxTracker.ServerApp.Forms
             _pagination = new UiPagination();
             _pagination.PageChanged += async (_, p) => { _page = p; await LoadAsync(); };
 
-            _emptyState = new UiEmptyState { Visible = false, Title = "لا توجد عروض شخصية" };
+            _emptyState = new UiEmptyState
+            {
+                Visible = false,
+                Title = "لا توجد عروض شخصية",
+                Subtitle = "ستظهر هنا العروض الشخصية المسجلة للفاكسات."
+            };
 
             gridCard.Controls.Add(_grid);
             gridCard.Controls.Add(_emptyState);
@@ -102,11 +132,62 @@ namespace FaxTracker.ServerApp.Forms
 
             Controls.Add(gridCard);
             Controls.Add(toolbar);
+            Controls.Add(_banner);
             Controls.Add(header);
 
             _tickTimer = new System.Windows.Forms.Timer { Interval = 1000 };
             _tickTimer.Tick += (_, _) => UpdateCountdowns();
             _tickTimer.Start();
+        }
+
+        private static DataGridViewTextBoxColumn CreateFillColumn(string name, string header, float weight, int minWidth)
+        {
+            return new DataGridViewTextBoxColumn
+            {
+                Name = name,
+                HeaderText = header,
+                ReadOnly = true,
+                SortMode = DataGridViewColumnSortMode.NotSortable,
+                AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill,
+                FillWeight = weight,
+                MinimumWidth = minWidth
+            };
+        }
+
+        private void Grid_CellPainting(object? sender, DataGridViewCellPaintingEventArgs e)
+        {
+            if (e.RowIndex < 0 || e.ColumnIndex < 0 || e.RowIndex >= _visibleRows.Count)
+                return;
+
+            var columnName = _grid.Columns[e.ColumnIndex].Name;
+            if (columnName != "Status" && columnName != "Countdown")
+                return;
+
+            var selected = _grid.Rows[e.RowIndex].Selected;
+            var alternate = e.RowIndex % 2 == 1;
+            UiGridPaint.PaintRowBackground(_grid, e.Graphics, e.CellBounds, selected, alternate);
+
+            var row = _visibleRows[e.RowIndex];
+            if (columnName == "Status")
+            {
+                var presented = row.PresentedAt.HasValue;
+                UiGridPaint.PaintPill(
+                    e.Graphics,
+                    e.CellBounds,
+                    presented ? "تم العرض" : "قيد الانتظار",
+                    presented ? SemanticStatus.Delivered : SemanticStatus.Pending);
+            }
+            else
+            {
+                var state = _countdownStates.TryGetValue(row.Id, out var cached)
+                    ? cached
+                    : (Text: "—", Status: SemanticStatus.Neutral);
+                UiGridPaint.PaintPill(e.Graphics, e.CellBounds, state.Text, state.Status);
+            }
+
+            using var pen = new Pen(FaxTheme.Border, 1f);
+            e.Graphics.DrawLine(pen, e.CellBounds.Left, e.CellBounds.Bottom - 1, e.CellBounds.Right - 1, e.CellBounds.Bottom - 1);
+            e.Handled = true;
         }
 
         protected override void Dispose(bool disposing)
@@ -118,43 +199,59 @@ namespace FaxTracker.ServerApp.Forms
 
         public async Task LoadAsync()
         {
-            await AsyncRunner.RunAsync(this, async ct =>
+            if (_loading)
+                return;
+
+            _loading = true;
+            _banner.Clear();
+            _refreshBtn.IsLoading = true;
+            try
             {
-                using (var conn = await _services.Db.OpenAsync(ct))
+                await AsyncRunner.RunAsync(this, async ct =>
                 {
-                    _serverBaseTime = await conn.ExecuteScalarAsync<DateTime>(
-                        new CommandDefinition("SELECT NOW();", cancellationToken: ct));
-                    _clientSyncTime = DateTime.UtcNow;
-                }
+                    using (var conn = await _services.Db.OpenAsync(ct))
+                    {
+                        _serverBaseTime = await conn.ExecuteScalarAsync<DateTime>(
+                            new CommandDefinition("SELECT NOW();", cancellationToken: ct));
+                        _clientSyncTime = DateTime.UtcNow;
+                    }
 
-                var leadMinutes = await _services.Settings.GetReminderMinutesAsync(ct);
-                _lead = TimeSpan.FromMinutes(leadMinutes);
+                    var leadMinutes = await _services.Settings.GetReminderMinutesAsync(ct);
+                    _lead = TimeSpan.FromMinutes(leadMinutes);
 
-                var pageData = await _services.Faxes.SearchAsync(FaxScope.Active, null, presentationsOnly: true, _page, ct);
-                var filtered = _showPresented
-                    ? pageData.Items
-                    : pageData.Items.Where(r => !r.PresentedAt.HasValue).ToList();
+                    var pageData = await _services.Faxes.SearchAsync(FaxScope.Active, null, presentationsOnly: true, _page, ct);
+                    var filtered = _showPresented
+                        ? pageData.Items
+                        : pageData.Items.Where(r => !r.PresentedAt.HasValue).ToList();
 
-                _visibleRows.Clear();
-                _visibleRows.AddRange(filtered);
+                    _visibleRows.Clear();
+                    _visibleRows.AddRange(filtered);
+                    _countdownStates.Clear();
 
-                _grid.Rows.Clear();
-                foreach (var row in _visibleRows)
-                {
-                    _grid.Rows.Add(
-                        row.RegistryNo,
-                        row.Subject,
-                        row.SourceName,
-                        row.ScheduledAt?.ToString("yyyy-MM-dd HH:mm") ?? "—",
-                        string.Empty,
-                        row.PresentedAt.HasValue ? "تم العرض" : "قيد الانتظار");
-                }
+                    _grid.Rows.Clear();
+                    foreach (var row in _visibleRows)
+                    {
+                        _countdownStates[row.Id] = (row.ScheduledAt.HasValue ? "..." : "—", SemanticStatus.Neutral);
+                        _grid.Rows.Add(
+                            row.RegistryNo,
+                            row.Subject,
+                            row.SourceName,
+                            row.ScheduledAt?.ToString("yyyy-MM-dd HH:mm") ?? "—",
+                            string.Empty,
+                            string.Empty);
+                    }
 
-                _pagination.UpdateState(_page, pageData.TotalCount, FaxRepository.PageSize);
-                _grid.Visible = _visibleRows.Count > 0;
-                _emptyState.Visible = _visibleRows.Count == 0;
-                UpdateCountdowns();
-            });
+                    _pagination.UpdateState(_page, pageData.TotalCount, FaxRepository.PageSize);
+                    _grid.Visible = _visibleRows.Count > 0;
+                    _emptyState.Visible = _visibleRows.Count == 0;
+                    UpdateCountdowns();
+                });
+            }
+            finally
+            {
+                _loading = false;
+                _refreshBtn.IsLoading = false;
+            }
         }
 
         private void UpdateCountdowns()
@@ -163,18 +260,20 @@ namespace FaxTracker.ServerApp.Forms
                 return;
 
             var serverNow = _serverBaseTime + (DateTime.UtcNow - _clientSyncTime);
+            var changed = false;
 
             for (var i = 0; i < _visibleRows.Count && i < _grid.Rows.Count; i++)
             {
                 var row = _visibleRows[i];
-                var gridRow = _grid.Rows[i];
 
                 if (row.PresentedAt.HasValue)
                 {
-                    gridRow.Cells["Countdown"].Value = "تم العرض";
-                    var ok = FaxTheme.Status(SemanticStatus.Delivered);
-                    gridRow.Cells["Countdown"].Style.BackColor = ok.BackColor;
-                    gridRow.Cells["Countdown"].Style.ForeColor = ok.ForeColor;
+                    var done = (Text: "تم العرض", Status: SemanticStatus.Delivered);
+                    if (!_countdownStates.TryGetValue(row.Id, out var oldDone) || oldDone != done)
+                    {
+                        _countdownStates[row.Id] = done;
+                        changed = true;
+                    }
                     continue;
                 }
 
@@ -182,25 +281,14 @@ namespace FaxTracker.ServerApp.Forms
                     continue;
 
                 var state = Countdown.Get(row.ScheduledAt.Value, serverNow, _lead);
-                gridRow.Cells["Countdown"].Value = state.Text;
-
-                if (state.IsOverdue)
+                var status = state.IsOverdue
+                    ? SemanticStatus.Overdue
+                    : state.ShouldRemind ? SemanticStatus.Pending : SemanticStatus.PresentationDue;
+                var value = (Text: state.Text, Status: status);
+                if (!_countdownStates.TryGetValue(row.Id, out var old) || old != value)
                 {
-                    var danger = FaxTheme.Status(SemanticStatus.Overdue);
-                    gridRow.DefaultCellStyle.BackColor = danger.BackColor;
-                    gridRow.DefaultCellStyle.ForeColor = danger.ForeColor;
-                }
-                else if (state.ShouldRemind)
-                {
-                    var warn = FaxTheme.Status(SemanticStatus.Pending);
-                    gridRow.Cells["Countdown"].Style.BackColor = warn.BackColor;
-                    gridRow.Cells["Countdown"].Style.ForeColor = warn.ForeColor;
-                }
-                else
-                {
-                    var acc = FaxTheme.Status(SemanticStatus.PresentationDue);
-                    gridRow.Cells["Countdown"].Style.BackColor = acc.BackColor;
-                    gridRow.Cells["Countdown"].Style.ForeColor = acc.ForeColor;
+                    _countdownStates[row.Id] = value;
+                    changed = true;
                 }
 
                 if (state.IsDue && _dueRemindedIds.Add(row.Id))
@@ -212,6 +300,9 @@ namespace FaxTracker.ServerApp.Forms
                     UiToast.ShowToast(FindForm(), $"تذكير بعرض قريب: {row.RegistryNo}", SemanticStatus.Pending);
                 }
             }
+
+            if (changed)
+                _grid.Invalidate();
         }
 
         private async Task MarkSelectedPresentedAsync()

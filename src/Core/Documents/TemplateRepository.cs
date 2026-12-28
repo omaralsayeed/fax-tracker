@@ -81,10 +81,15 @@ namespace FaxTracker.Core.Documents
             return SaveAsync(type, GetDefaultBytes(type), cancellationToken);
         }
 
-        public byte[] GetDefaultBytes(TemplateType type)
+        public byte[] GetDefaultBytes(TemplateType type) => ReadDefaultBytes(type, _templatesFolder);
+
+        public static byte[] ReadDefaultBytes(TemplateType type, string? templatesFolder = null)
         {
             var fileName = type == TemplateType.Fax ? "fax.docx" : "presentation.docx";
-            var path = Path.Combine(_templatesFolder, fileName);
+            var folder = string.IsNullOrWhiteSpace(templatesFolder)
+                ? Path.Combine(AppContext.BaseDirectory, "templates")
+                : templatesFolder;
+            var path = Path.Combine(folder, fileName);
             if (File.Exists(path))
                 return File.ReadAllBytes(path);
 

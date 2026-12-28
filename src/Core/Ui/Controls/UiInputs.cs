@@ -148,11 +148,151 @@ namespace FaxTracker.Core.Ui.Controls
         {
             RightToLeft = RightToLeft.Yes;
             DropDownStyle = ComboBoxStyle.DropDownList;
-            FlatStyle = FlatStyle.Standard;
+            FlatStyle = FlatStyle.Flat;
             Font = FaxTheme.Body;
             BackColor = FaxTheme.Surface;
             ForeColor = FaxTheme.Foreground;
             Height = FaxTheme.ControlHeight;
+            IntegralHeight = false;
+            DropDownHeight = 260;
+        }
+    }
+
+    /// <summary>
+    /// Themed owner-drawn list box with comfortable row height and RTL-aware text.
+    /// </summary>
+    public sealed class UiListBox : ListBox
+    {
+        public UiListBox()
+        {
+            RightToLeft = RightToLeft.Yes;
+            BorderStyle = BorderStyle.None;
+            DrawMode = DrawMode.OwnerDrawFixed;
+            ItemHeight = 34;
+            IntegralHeight = false;
+            Font = FaxTheme.Body;
+            BackColor = FaxTheme.Surface;
+            ForeColor = FaxTheme.Foreground;
+            SetStyle(ControlStyles.OptimizedDoubleBuffer, true);
+        }
+
+        protected override void OnDrawItem(DrawItemEventArgs e)
+        {
+            if (e.Index < 0 || e.Index >= Items.Count)
+                return;
+
+            var selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
+            using (var back = new SolidBrush(selected ? FaxTheme.PrimarySoft : FaxTheme.Surface))
+                e.Graphics.FillRectangle(back, e.Bounds);
+
+            var text = GetItemText(Items[e.Index]);
+            var textBounds = new Rectangle(
+                e.Bounds.X + 12,
+                e.Bounds.Y,
+                Math.Max(1, e.Bounds.Width - 24),
+                e.Bounds.Height);
+            TextRenderer.DrawText(
+                e.Graphics,
+                text,
+                Font,
+                textBounds,
+                selected ? FaxTheme.Primary : FaxTheme.Foreground,
+                TextFormatFlags.VerticalCenter |
+                TextFormatFlags.Right |
+                TextFormatFlags.RightToLeft |
+                TextFormatFlags.EndEllipsis |
+                TextFormatFlags.NoPrefix);
+        }
+    }
+
+    /// <summary>
+    /// Standard labeled form field: caption above the input, consistent vertical rhythm,
+    /// and automatic height tracking when inputs grow (e.g. validation messages).
+    /// </summary>
+    public sealed class UiField : Panel
+    {
+        private const int LabelHeight = 22;
+        private readonly Label _label;
+        private readonly Control _control;
+        private int _rowHeight = FaxTheme.ControlHeight;
+
+        public UiField(string label, Control control)
+        {
+            if (control == null)
+                throw new ArgumentNullException(nameof(control));
+
+            RightToLeft = RightToLeft.Yes;
+            BackColor = Color.Transparent;
+            Margin = new Padding(0, 0, 0, 10);
+
+            _control = control;
+            _control.Dock = DockStyle.None;
+            _control.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+
+            _label = new Label
+            {
+                Dock = DockStyle.None,
+                Font = FaxTheme.CaptionBold,
+                ForeColor = FaxTheme.MutedForeground,
+                BackColor = Color.Transparent,
+                Text = label ?? string.Empty,
+                TextAlign = ContentAlignment.MiddleLeft,
+                UseMnemonic = false
+            };
+
+            Controls.Add(_control);
+            Controls.Add(_label);
+            _control.SizeChanged += (_, _) => SyncMetrics();
+
+            SyncMetrics();
+        }
+
+        public string Label
+        {
+            get => _label.Text;
+            set => _label.Text = value ?? string.Empty;
+        }
+
+        public Control FieldControl => _control;
+
+        public override string Text
+        {
+            get => _control.Text;
+            set => _control.Text = value;
+        }
+
+        public int RowHeight
+        {
+            get => _rowHeight;
+            set
+            {
+                if (value < 1) return;
+                _rowHeight = value;
+                Height = LabelHeight + _rowHeight;
+                PerformLayout();
+            }
+        }
+
+        private void SyncMetrics()
+        {
+            _rowHeight = Math.Max(FaxTheme.ControlHeight, _control.Height);
+            Height = LabelHeight + _rowHeight;
+            PerformLayout();
+        }
+
+        protected override void OnLayout(LayoutEventArgs levent)
+        {
+            base.OnLayout(levent);
+
+            if (_label == null || _control == null)
+                return;
+
+            var width = Math.Max(1, ClientSize.Width);
+            _label.SetBounds(2, 0, Math.Max(1, width - 4), LabelHeight);
+
+            var controlHeight = _control.Height;
+            var y = LabelHeight + Math.Max(0, (_rowHeight - controlHeight) / 2);
+            _control.SetBounds(0, y, width, controlHeight);
         }
     }
 
@@ -164,6 +304,19 @@ namespace FaxTracker.Core.Ui.Controls
             RightToLeftLayout = true;
             Font = FaxTheme.Body;
             Format = DateTimePickerFormat.Short;
+            Height = FaxTheme.ControlHeight;
+        }
+    }
+
+    public sealed class UiDateTimePicker : DateTimePicker
+    {
+        public UiDateTimePicker()
+        {
+            RightToLeft = RightToLeft.Yes;
+            RightToLeftLayout = true;
+            Font = FaxTheme.Body;
+            Format = DateTimePickerFormat.Custom;
+            CustomFormat = "yyyy-MM-dd HH:mm";
             Height = FaxTheme.ControlHeight;
         }
     }

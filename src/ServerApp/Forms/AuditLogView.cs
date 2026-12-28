@@ -27,7 +27,7 @@ namespace FaxTracker.ServerApp.Forms
 
         public AuditLogView(ServerServices services)
         {
-            _services = services;
+            _services = services ?? throw new ArgumentNullException(nameof(services));
             RightToLeft = RightToLeft.Yes;
             Dock = DockStyle.Fill;
             BackColor = FaxTheme.Background;
@@ -38,54 +38,116 @@ namespace FaxTracker.ServerApp.Forms
                 Subtitle = "سجل غير قابل للتعديل أو الحذف لجميع العمليات على النظام"
             };
 
-            var filterCard = new UiCard { Dock = DockStyle.Top, AutoSize = true, Margin = new Padding(0, 0, 0, 10) };
-            var flow = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true };
-
-            _useFrom = new UiCheckBox { Text = "من:", Margin = new Padding(4, 10, 2, 4) };
-            _fromPicker = new UiDatePicker { Width = 125, Enabled = false, Margin = new Padding(2, 4, 6, 4) };
+            _useFrom = new UiCheckBox
+            {
+                Text = "تفعيل",
+                AutoSize = true,
+                Margin = new Padding(0, 8, FaxTheme.Space2, 0),
+                AccessibleName = "تفعيل تاريخ البداية"
+            };
+            _fromPicker = new UiDatePicker { Width = 128, Enabled = false, Margin = new Padding(0) };
             _useFrom.CheckedChanged += (_, _) => _fromPicker.Enabled = _useFrom.Checked;
 
-            _useTo = new UiCheckBox { Text = "إلى:", Margin = new Padding(4, 10, 2, 4) };
-            _toPicker = new UiDatePicker { Width = 125, Enabled = false, Margin = new Padding(2, 4, 6, 4) };
+            _useTo = new UiCheckBox
+            {
+                Text = "تفعيل",
+                AutoSize = true,
+                Margin = new Padding(0, 8, FaxTheme.Space2, 0),
+                AccessibleName = "تفعيل تاريخ النهاية"
+            };
+            _toPicker = new UiDatePicker { Width = 128, Enabled = false, Margin = new Padding(0) };
             _useTo.CheckedChanged += (_, _) => _toPicker.Enabled = _useTo.Checked;
 
-            _actorInput = new UiInput { Width = 140, AccessibleName = "المستخدم", Margin = new Padding(4) };
-            _registryInput = new UiInput { Width = 150, AccessibleName = "رقم القيد", Margin = new Padding(4) };
+            var fromRow = new FlowLayoutPanel
+            {
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                Height = FaxTheme.ControlHeight,
+                BackColor = Color.Transparent,
+                Margin = new Padding(0),
+                Padding = new Padding(0)
+            };
+            fromRow.Controls.Add(_useFrom);
+            fromRow.Controls.Add(_fromPicker);
 
-            _actionCombo = new UiComboBox { Width = 160, Margin = new Padding(4) };
+            var toRow = new FlowLayoutPanel
+            {
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                Height = FaxTheme.ControlHeight,
+                BackColor = Color.Transparent,
+                Margin = new Padding(0),
+                Padding = new Padding(0)
+            };
+            toRow.Controls.Add(_useTo);
+            toRow.Controls.Add(_toPicker);
+
+            _actorInput = new UiInput { AccessibleName = "المستخدم" };
+            _registryInput = new UiInput { AccessibleName = "رقم القيد" };
+
+            _actionCombo = new UiComboBox { AccessibleName = "الإجراء" };
             _actionCombo.Items.Add("كل الإجراءات");
             foreach (AuditAction action in Enum.GetValues(typeof(AuditAction)))
                 _actionCombo.Items.Add(action.ToString());
             _actionCombo.SelectedIndex = 0;
 
-            var searchBtn = new UiButton { Text = "بحث", Variant = UiButtonVariant.Primary, Width = 96, Margin = new Padding(4) };
+            var searchBtn = new UiButton
+            {
+                Text = "بحث",
+                Variant = UiButtonVariant.Primary,
+                Width = 104,
+                Height = FaxTheme.ControlHeight,
+                Margin = new Padding(0, 22, 0, 0)
+            };
             searchBtn.Click += async (_, _) => { _page = 1; await LoadAsync(); };
 
-            flow.Controls.Add(_useFrom);
-            flow.Controls.Add(_fromPicker);
-            flow.Controls.Add(_useTo);
-            flow.Controls.Add(_toPicker);
-            flow.Controls.Add(Wrap("المستخدم", _actorInput));
-            flow.Controls.Add(Wrap("رقم القيد", _registryInput));
-            flow.Controls.Add(Wrap("الإجراء", _actionCombo));
+            var flow = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = true,
+                BackColor = Color.Transparent,
+                Padding = new Padding(0)
+            };
+            flow.Controls.Add(MakeField("من تاريخ", fromRow, 212));
+            flow.Controls.Add(MakeField("إلى تاريخ", toRow, 212));
+            flow.Controls.Add(MakeField("المستخدم", _actorInput, 142));
+            flow.Controls.Add(MakeField("رقم القيد", _registryInput, 142));
+            flow.Controls.Add(MakeField("الإجراء", _actionCombo, 172));
             flow.Controls.Add(searchBtn);
+
+            var filterCard = new UiCard
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Margin = new Padding(0, 0, 0, FaxTheme.Space3),
+                Padding = new Padding(16, 12, 16, 12)
+            };
             filterCard.Controls.Add(flow);
 
             var gridCard = new UiCard { Dock = DockStyle.Fill, Padding = new Padding(FaxTheme.Space2) };
             _grid = new UiDataGrid();
-            _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "At", HeaderText = "الوقت", FillWeight = 16 });
-            _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Actor", HeaderText = "المستخدم", FillWeight = 12 });
-            _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Machine", HeaderText = "الجهاز", FillWeight = 14 });
-            _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Action", HeaderText = "الإجراء", FillWeight = 12 });
-            _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Entity", HeaderText = "الكيان", FillWeight = 10 });
-            _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "EntityId", HeaderText = "المعرف", FillWeight = 8 });
-            _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Details", HeaderText = "التفاصيل", FillWeight = 28 });
-            _grid.CellFormatting += OnCellFormatting;
+            _grid.Columns.Add(CreateFillColumn("At", "الوقت", 16, 146));
+            _grid.Columns.Add(CreateFillColumn("Actor", "المستخدم", 12, 96));
+            _grid.Columns.Add(CreateFillColumn("Machine", "الجهاز", 14, 108));
+            _grid.Columns.Add(CreateFillColumn("Action", "الإجراء", 12, 96));
+            _grid.Columns.Add(CreateFillColumn("Entity", "الكيان", 10, 78));
+            _grid.Columns.Add(CreateFillColumn("EntityId", "المعرف", 8, 62));
+            _grid.Columns.Add(CreateFillColumn("Details", "التفاصيل", 28, 160));
+            _grid.CellPainting += OnCellPainting;
 
             _pagination = new UiPagination();
             _pagination.PageChanged += async (_, p) => { _page = p; await LoadAsync(); };
 
-            _emptyState = new UiEmptyState { Visible = false, Title = "لا توجد سجلات مطابقة" };
+            _emptyState = new UiEmptyState
+            {
+                Visible = false,
+                Title = "لا توجد سجلات مطابقة",
+                Subtitle = "جرّب توسيع نطاق التاريخ أو تغيير عوامل التصفية."
+            };
 
             gridCard.Controls.Add(_grid);
             gridCard.Controls.Add(_emptyState);
@@ -94,6 +156,29 @@ namespace FaxTracker.ServerApp.Forms
             Controls.Add(gridCard);
             Controls.Add(filterCard);
             Controls.Add(header);
+        }
+
+        private static UiField MakeField(string label, Control control, int width)
+        {
+            return new UiField(label, control)
+            {
+                Width = width,
+                Margin = new Padding(0, 0, FaxTheme.Space2, 0)
+            };
+        }
+
+        private static DataGridViewTextBoxColumn CreateFillColumn(string name, string header, float weight, int minWidth)
+        {
+            return new DataGridViewTextBoxColumn
+            {
+                Name = name,
+                HeaderText = header,
+                ReadOnly = true,
+                SortMode = DataGridViewColumnSortMode.NotSortable,
+                AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill,
+                FillWeight = weight,
+                MinimumWidth = minWidth
+            };
         }
 
         public async Task LoadAsync()
@@ -132,14 +217,18 @@ namespace FaxTracker.ServerApp.Forms
             });
         }
 
-        private void OnCellFormatting(object? sender, DataGridViewCellFormattingEventArgs e)
+        private void OnCellPainting(object? sender, DataGridViewCellPaintingEventArgs e)
         {
-            if (e.RowIndex < 0 || _grid.Columns[e.ColumnIndex].Name != "Action")
+            if (e.RowIndex < 0 || e.ColumnIndex < 0 || _grid.Columns[e.ColumnIndex].Name != "Action")
                 return;
 
             var text = e.Value?.ToString();
             if (!Enum.TryParse<AuditAction>(text, out var action))
                 return;
+
+            var selected = _grid.Rows[e.RowIndex].Selected;
+            var alternate = e.RowIndex % 2 == 1;
+            UiGridPaint.PaintRowBackground(_grid, e.Graphics, e.CellBounds, selected, alternate);
 
             var status = action switch
             {
@@ -149,19 +238,11 @@ namespace FaxTracker.ServerApp.Forms
                 _ => SemanticStatus.Archived
             };
 
-            var st = FaxTheme.Status(status);
-            e.CellStyle.BackColor = st.BackColor;
-            e.CellStyle.ForeColor = st.ForeColor;
-        }
+            UiGridPaint.PaintPill(e.Graphics, e.CellBounds, text ?? "—", status);
 
-        private static Panel Wrap(string label, Control inner)
-        {
-            var p = new Panel { AutoSize = true, BackColor = Color.Transparent, Margin = new Padding(4) };
-            var l = new Label { Dock = DockStyle.Top, Height = 18, Font = FaxTheme.CaptionBold, ForeColor = FaxTheme.MutedForeground, Text = label };
-            inner.Dock = DockStyle.Top;
-            p.Controls.Add(inner);
-            p.Controls.Add(l);
-            return p;
+            using var pen = new Pen(FaxTheme.Border, 1f);
+            e.Graphics.DrawLine(pen, e.CellBounds.Left, e.CellBounds.Bottom - 1, e.CellBounds.Right - 1, e.CellBounds.Bottom - 1);
+            e.Handled = true;
         }
     }
 }

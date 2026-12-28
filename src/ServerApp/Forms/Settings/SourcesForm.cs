@@ -19,32 +19,73 @@ namespace FaxTracker.ServerApp.Forms.Settings
 
         public SourcesForm(ServerServices services)
         {
-            _services = services;
+            _services = services ?? throw new ArgumentNullException(nameof(services));
             Text = "إدارة جهات الوارد";
-            ApplyDialogBounds(null, 640, 560);
+            ApplyDialogBounds(null, 680, 600);
 
-            var topCard = new UiCard { Dock = DockStyle.Top, AutoSize = true, Margin = new Padding(0, 0, 0, 10) };
-            var flow = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true };
-            _nameInput = new UiInput { Width = 260, AccessibleName = "اسم جهة الوارد", Margin = new Padding(4) };
+            var header = new UiSectionHeader
+            {
+                Title = "جهات الوارد",
+                Subtitle = "الجهات التي ترد منها الفاكسات — يمكن إضافة جهة أو تعديل اسمها أو حذفها"
+            };
 
-            var addBtn = new UiButton { Text = "إضافة", Variant = UiButtonVariant.Primary, Width = 100, Margin = new Padding(4) };
+            _nameInput = new UiInput { AccessibleName = "اسم جهة الوارد" };
+
+            var addBtn = MakeButton("إضافة", UiButtonVariant.Primary, 92);
             addBtn.Click += async (_, _) => await AddAsync();
 
-            var renameBtn = new UiButton { Text = "تعديل الاسم", Variant = UiButtonVariant.Outline, Width = 115, Margin = new Padding(4) };
+            var renameBtn = MakeButton("تعديل الاسم", UiButtonVariant.Outline, 116);
             renameBtn.Click += async (_, _) => await RenameAsync();
 
-            var deleteBtn = new UiButton { Text = "حذف", Variant = UiButtonVariant.Danger, Width = 96, Margin = new Padding(4) };
+            var deleteBtn = MakeButton("حذف", UiButtonVariant.Danger, 88);
             deleteBtn.Click += async (_, _) => await DeleteAsync();
 
-            flow.Controls.Add(_nameInput);
+            var flow = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = true,
+                BackColor = Color.Transparent,
+                Padding = new Padding(0)
+            };
+            flow.Controls.Add(new UiField("اسم جهة الوارد", _nameInput)
+            {
+                Width = 260,
+                Margin = new Padding(0, 0, FaxTheme.Space2, 0)
+            });
             flow.Controls.Add(addBtn);
             flow.Controls.Add(renameBtn);
             flow.Controls.Add(deleteBtn);
+
+            var topCard = new UiCard
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Margin = new Padding(0),
+                Padding = new Padding(16, 12, 16, 12)
+            };
             topCard.Controls.Add(flow);
 
-            var gridCard = new UiCard { Dock = DockStyle.Fill };
+            var gridCard = new UiCard
+            {
+                Dock = DockStyle.Fill,
+                Margin = new Padding(0, FaxTheme.Space3, 0, 0),
+                Padding = new Padding(12, 10, 12, 10)
+            };
             _grid = new UiDataGrid();
-            _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Name", HeaderText = "جهة الوارد" });
+            _grid.Columns.Add(new DataGridViewTextBoxColumn
+            {
+                Name = "Name",
+                HeaderText = "جهة الوارد",
+                ReadOnly = true,
+                SortMode = DataGridViewColumnSortMode.NotSortable,
+                AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill,
+                FillWeight = 100,
+                MinimumWidth = 160
+            });
             _grid.SelectionChanged += (_, _) =>
             {
                 if (_grid.CurrentRow != null && _grid.CurrentRow.Index >= 0 && _grid.CurrentRow.Index < _sources.Count)
@@ -54,8 +95,21 @@ namespace FaxTracker.ServerApp.Forms.Settings
 
             Controls.Add(gridCard);
             Controls.Add(topCard);
+            Controls.Add(header);
 
             Shown += async (_, _) => await LoadAsync();
+        }
+
+        private static UiButton MakeButton(string text, UiButtonVariant variant, int width)
+        {
+            return new UiButton
+            {
+                Text = text,
+                Variant = variant,
+                Width = width,
+                Height = FaxTheme.ControlHeight,
+                Margin = new Padding(0, 22, FaxTheme.Space2, 0)
+            };
         }
 
         private Source? SelectedSource =>

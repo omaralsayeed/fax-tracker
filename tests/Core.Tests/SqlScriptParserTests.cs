@@ -74,7 +74,7 @@ INSERT INTO t VALUES (1, 'ok');
         }
 
         [Fact]
-        public void SplitStatements_BranchProcsScript_ParsesAll9ProceduresAndGrants()
+        public void SplitStatements_BranchProcsScript_ParsesAll13ProceduresAndGrants()
         {
             var path = Path.Combine(AppContext.BaseDirectory, "db", "003_branch_procs.sql");
             var statements = SqlScriptParser.SplitStatements(File.ReadAllText(path));
@@ -95,8 +95,8 @@ INSERT INTO t VALUES (1, 'ok');
                 }
             }
 
-            Assert.Equal(9, creates);
-            Assert.Equal(9, grants);
+            Assert.Equal(13, creates);
+            Assert.Equal(13, grants);
         }
     }
 }

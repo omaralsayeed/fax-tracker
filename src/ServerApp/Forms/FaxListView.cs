@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
@@ -42,17 +42,17 @@ namespace FaxTracker.ServerApp.Forms
 
             _presenter = new FaxListPresenter((s, f, p, ct) => _services.Faxes.SearchAsync(s, f, presentationsOnly: false, p, ct));
 
-            var headerTitle = _scope switch
+            var (headerTitle, headerSubtitle) = _scope switch
             {
-                FaxScope.Archived => "الأرشيف",
-                FaxScope.Trash => "سلة المحذوفات",
-                _ => "الفاكسات الواردة"
+                FaxScope.Archived => ("الأرشيف", "الفاكسات المؤرشفة — يمكن استعادتها أو تسليمها أو حذفها"),
+                FaxScope.Trash => ("سلة المحذوفات", "الفاكسات المحذوفة مؤقتاً — يمكن استعادتها أو حذفها نهائياً"),
+                _ => ("الفاكسات الواردة", "عرض وبحث وإدارة الفاكسات حسب الأفرع وجهات الوارد")
             };
 
             var header = new UiSectionHeader
             {
                 Title = headerTitle,
-                Subtitle = "عرض وبحث وإدارة الفاكسات حسب الأفرع وجهات الوارد"
+                Subtitle = headerSubtitle
             };
 
             _banner = new UiBanner { Dock = DockStyle.Top };
@@ -61,33 +61,48 @@ namespace FaxTracker.ServerApp.Forms
             {
                 Dock = DockStyle.Top,
                 AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 WrapContents = true,
+                FlowDirection = FlowDirection.LeftToRight,
                 BackColor = Color.Transparent,
-                Padding = new Padding(0, 0, 0, FaxTheme.Space2)
+                Padding = new Padding(0, 0, 0, FaxTheme.Space3)
             };
 
-            _addBtn = new UiButton { Text = "+ تسجيل فاكس", Variant = UiButtonVariant.Primary, Width = 140, Visible = _scope == FaxScope.Active };
+            UiButton MakeToolbarButton(string text, UiButtonVariant variant, int width, bool visible)
+            {
+                return new UiButton
+                {
+                    Text = text,
+                    Variant = variant,
+                    Width = width,
+                    Height = FaxTheme.CompactControlHeight,
+                    Visible = visible,
+                    Margin = new Padding(0, 0, FaxTheme.Space2, FaxTheme.Space1)
+                };
+            }
+
+            _addBtn = MakeToolbarButton("تسجيل فاكس", UiButtonVariant.Primary, 124, _scope == FaxScope.Active);
             _addBtn.Click += async (_, _) => await AddFaxAsync();
 
-            _refreshBtn = new UiButton { Text = "تحديث", Variant = UiButtonVariant.Outline, Width = 96 };
+            _refreshBtn = MakeToolbarButton("تحديث", UiButtonVariant.Outline, 92, true);
             _refreshBtn.Click += async (_, _) => await ReloadAsync();
 
-            _bulkArchiveBtn = new UiButton { Text = "أرشفة المحدد", Variant = UiButtonVariant.Secondary, Width = 125, Visible = _scope == FaxScope.Active };
+            _bulkArchiveBtn = MakeToolbarButton("أرشفة المحدد", UiButtonVariant.Secondary, 118, _scope == FaxScope.Active);
             _bulkArchiveBtn.Click += async (_, _) => await BulkArchiveAsync(true);
 
-            _bulkDeliverBtn = new UiButton { Text = "تسليم المحدد", Variant = UiButtonVariant.Outline, Width = 125, Visible = _scope == FaxScope.Active };
+            _bulkDeliverBtn = MakeToolbarButton("تسليم المحدد", UiButtonVariant.Outline, 114, _scope == FaxScope.Active);
             _bulkDeliverBtn.Click += async (_, _) => await BulkDeliverAsync();
 
-            _bulkDeleteBtn = new UiButton { Text = "حذف المحدد", Variant = UiButtonVariant.Danger, Width = 120, Visible = _scope != FaxScope.Trash };
+            _bulkDeleteBtn = MakeToolbarButton("حذف المحدد", UiButtonVariant.Danger, 108, _scope != FaxScope.Trash);
             _bulkDeleteBtn.Click += async (_, _) => await BulkTrashAsync();
 
-            _bulkPrintBtn = new UiButton { Text = "طباعة المحدد", Variant = UiButtonVariant.Outline, Width = 125, Visible = _scope != FaxScope.Trash };
+            _bulkPrintBtn = MakeToolbarButton("طباعة المحدد", UiButtonVariant.Outline, 114, _scope != FaxScope.Trash);
             _bulkPrintBtn.Click += async (_, _) => await BulkPrintAsync();
 
-            _bulkRestoreBtn = new UiButton { Text = "استعادة المحدد", Variant = UiButtonVariant.Primary, Width = 135, Visible = _scope != FaxScope.Active };
+            _bulkRestoreBtn = MakeToolbarButton("استعادة المحدد", UiButtonVariant.Outline, 118, _scope != FaxScope.Active);
             _bulkRestoreBtn.Click += async (_, _) => await BulkRestoreAsync();
 
-            _bulkPurgeBtn = new UiButton { Text = "حذف نهائي", Variant = UiButtonVariant.Danger, Width = 120, Visible = _scope == FaxScope.Trash };
+            _bulkPurgeBtn = MakeToolbarButton("حذف نهائي", UiButtonVariant.Danger, 104, _scope == FaxScope.Trash);
             _bulkPurgeBtn.Click += async (_, _) => await BulkPurgeAsync();
 
             _selectionLabel = new Label
@@ -95,10 +110,10 @@ namespace FaxTracker.ServerApp.Forms
                 AutoSize = true,
                 Font = FaxTheme.CaptionBold,
                 ForeColor = FaxTheme.MutedForeground,
-                Padding = new Padding(8, 12, 8, 0),
+                Padding = new Padding(0, 10, 4, 0),
+                Margin = new Padding(FaxTheme.Space1, 0, 0, 0),
                 Text = "المحدد: 0"
             };
-
             toolbar.Controls.Add(_addBtn);
             toolbar.Controls.Add(_refreshBtn);
             toolbar.Controls.Add(_bulkArchiveBtn);
@@ -404,3 +419,5 @@ namespace FaxTracker.ServerApp.Forms
         }
     }
 }
+
+

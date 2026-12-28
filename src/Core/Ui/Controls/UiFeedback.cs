@@ -10,36 +10,39 @@ namespace FaxTracker.Core.Ui.Controls
     {
         private readonly Label _titleLabel;
         private readonly Label _subtitleLabel;
+        private const int IconSize = 64;
 
         public UiEmptyState()
         {
             RightToLeft = RightToLeft.Yes;
             BackColor = FaxTheme.Surface;
             Dock = DockStyle.Fill;
-            Padding = new Padding(FaxTheme.Space6);
 
             _titleLabel = new Label
             {
-                Dock = DockStyle.Top,
-                Height = 40,
+                AutoSize = false,
                 Font = FaxTheme.HeadingSm,
                 ForeColor = FaxTheme.Foreground,
+                BackColor = Color.Transparent,
                 TextAlign = ContentAlignment.MiddleCenter,
-                Text = "لا توجد بيانات للعرض"
+                Text = "لا توجد بيانات للعرض",
+                UseMnemonic = false
             };
 
             _subtitleLabel = new Label
             {
-                Dock = DockStyle.Top,
-                Height = 28,
+                AutoSize = false,
                 Font = FaxTheme.Body,
                 ForeColor = FaxTheme.MutedForeground,
+                BackColor = Color.Transparent,
                 TextAlign = ContentAlignment.MiddleCenter,
-                Text = "جرّب تعديل معايير البحث أو إضافة سجل جديد."
+                Text = "جرّب تعديل معايير البحث أو إضافة سجل جديد.",
+                UseMnemonic = false
             };
 
             Controls.Add(_subtitleLabel);
             Controls.Add(_titleLabel);
+            SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
         }
 
         public string Title
@@ -51,7 +54,50 @@ namespace FaxTracker.Core.Ui.Controls
         public string Subtitle
         {
             get => _subtitleLabel.Text;
-            set => _subtitleLabel.Text = value;
+            set
+            {
+                _subtitleLabel.Text = value;
+                _subtitleLabel.Visible = !string.IsNullOrWhiteSpace(value);
+                PerformLayout();
+            }
+        }
+
+        protected override void OnLayout(LayoutEventArgs levent)
+        {
+            base.OnLayout(levent);
+            if (_titleLabel == null || _subtitleLabel == null)
+                return;
+
+            var width = Math.Min(Math.Max(240, ClientSize.Width - 48), 520);
+            var x = Math.Max(0, (ClientSize.Width - width) / 2);
+            var contentHeight = 30 + (_subtitleLabel.Visible ? 28 : 0);
+            var top = Math.Max(IconSize + 24, (ClientSize.Height - (IconSize + 18 + contentHeight)) / 2);
+            var iconTop = top;
+            var labelTop = iconTop + IconSize + 18;
+
+            _titleLabel.SetBounds(x, labelTop, width, 30);
+            _subtitleLabel.SetBounds(x, labelTop + 30, width, 28);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+
+            var contentHeight = 30 + (_subtitleLabel.Visible ? 28 : 0);
+            var top = Math.Max(IconSize + 24, (ClientSize.Height - (IconSize + 18 + contentHeight)) / 2);
+            var rect = new Rectangle((ClientSize.Width - IconSize) / 2, top, IconSize, IconSize);
+            using var circle = new SolidBrush(FaxTheme.PrimarySoft);
+            g.FillEllipse(circle, rect);
+            using var iconFont = new Font("Segoe MDL2 Assets", 20f, FontStyle.Regular, GraphicsUnit.Point);
+            TextRenderer.DrawText(
+                g,
+                "\uE7BA",
+                iconFont,
+                rect,
+                FaxTheme.Primary,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
         }
     }
 

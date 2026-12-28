@@ -2,11 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
-using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using FaxTracker.Core.Documents;
 using FaxTracker.Core.Models;
+using FaxTracker.Core.Services;
 using FaxTracker.Core.Ui;
 using FaxTracker.Core.Ui.Controls;
 using FaxTracker.Core.Ui.Theme;
@@ -18,21 +18,21 @@ namespace FaxTracker.ServerApp.Forms
         private readonly ServerServices _services;
         private readonly int _faxId;
         private readonly UiBanner _banner;
-        private readonly Label _headerTitle;
-        private readonly Label _metaLabel;
-        private readonly Label _endorsementsLabel;
-        private readonly Label _presentationLabel;
-        private readonly UiDataGrid _branchesGrid;
-        private readonly ListBox _attachmentsList;
+        private readonly UiCard _infoCard;
+        private readonly List<Label> _infoLabels = new List<Label>();
+        private RowStyle? _infoRow;
+        private readonly Label _attachmentsTitle;
+        private readonly UiListBox _attachmentsList;
         private FaxDetails? _details;
+        private bool _layingOutInfo;
 
         public FaxDetailsForm(ServerServices services, int faxId)
         {
-            _services = services;
+            _services = services ?? throw new ArgumentNullException(nameof(services));
             _faxId = faxId;
 
             Text = "تفاصيل الفاكس";
-            ApplyDialogBounds(null, 920, 760);
+            ApplyDialogBounds(null, 940, 780);
 
             _banner = new UiBanner { Dock = DockStyle.Top };
 
@@ -40,24 +40,56 @@ namespace FaxTracker.ServerApp.Forms
             {
                 Dock = DockStyle.Top,
                 AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 WrapContents = true,
-                BackColor = FaxTheme.Surface,
-                Padding = new Padding(FaxTheme.Space2)
+                FlowDirection = FlowDirection.LeftToRight,
+                BackColor = Color.Transparent,
+                Padding = new Padding(0, 0, 0, FaxTheme.Space3)
             };
 
-            var editBtn = new UiButton { Text = "تعديل", Variant = UiButtonVariant.Primary, Width = 100 };
+            var editBtn = new UiButton
+            {
+                Text = "تعديل",
+                Variant = UiButtonVariant.Primary,
+                Width = 96,
+                Margin = new Padding(0, 0, FaxTheme.Space2, FaxTheme.Space1)
+            };
             editBtn.Click += async (_, _) => await EditAsync();
 
-            var printFaxBtn = new UiButton { Text = "طباعة الفاكس", Variant = UiButtonVariant.Outline, Width = 130 };
+            var printFaxBtn = new UiButton
+            {
+                Text = "طباعة الفاكس",
+                Variant = UiButtonVariant.Outline,
+                Width = 126,
+                Margin = new Padding(0, 0, FaxTheme.Space2, FaxTheme.Space1)
+            };
             printFaxBtn.Click += async (_, _) => await PrintAsync(TemplateType.Fax);
 
-            var printPresBtn = new UiButton { Text = "طباعة العرض", Variant = UiButtonVariant.Outline, Width = 130 };
+            var printPresBtn = new UiButton
+            {
+                Text = "طباعة العرض",
+                Variant = UiButtonVariant.Outline,
+                Width = 126,
+                Margin = new Padding(0, 0, FaxTheme.Space2, FaxTheme.Space1)
+            };
             printPresBtn.Click += async (_, _) => await PrintAsync(TemplateType.Presentation);
 
-            var exportBtn = new UiButton { Text = "تصدير Word/PDF", Variant = UiButtonVariant.Outline, Width = 140 };
+            var exportBtn = new UiButton
+            {
+                Text = "تصدير Word/PDF",
+                Variant = UiButtonVariant.Outline,
+                Width = 136,
+                Margin = new Padding(0, 0, FaxTheme.Space2, FaxTheme.Space1)
+            };
             exportBtn.Click += async (_, _) => await ExportAsync();
 
-            var closeBtn = new UiButton { Text = "إغلاق", Variant = UiButtonVariant.Ghost, Width = 90 };
+            var closeBtn = new UiButton
+            {
+                Text = "إغلاق",
+                Variant = UiButtonVariant.Ghost,
+                Width = 86,
+                Margin = new Padding(0, 0, 0, FaxTheme.Space1)
+            };
             closeBtn.Click += (_, _) => Close();
 
             toolbar.Controls.Add(editBtn);
@@ -70,61 +102,82 @@ namespace FaxTracker.ServerApp.Forms
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 1,
-                RowCount = 3,
-                BackColor = FaxTheme.Background
+                RowCount = 2,
+                BackColor = FaxTheme.Background,
+                Margin = new Padding(0),
+                Padding = new Padding(0)
             };
-            content.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            content.RowStyles.Add(new RowStyle(SizeType.Percent, 55));
-            content.RowStyles.Add(new RowStyle(SizeType.Percent, 45));
+            content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            content.RowStyles.Add(new RowStyle(SizeType.Absolute, 178));
+            content.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            _infoRow = content.RowStyles[0];
 
-            var infoCard = new UiCard { Dock = DockStyle.Top, AutoSize = true, Margin = new Padding(0, 0, 0, 10) };
-            _headerTitle = new Label { Dock = DockStyle.Top, AutoSize = true, Font = FaxTheme.HeadingMd, ForeColor = FaxTheme.Foreground };
-            _metaLabel = new Label { Dock = DockStyle.Top, AutoSize = true, Font = FaxTheme.Body, ForeColor = FaxTheme.MutedForeground, Padding = new Padding(0, 4, 0, 4) };
-            _endorsementsLabel = new Label { Dock = DockStyle.Top, AutoSize = true, Font = FaxTheme.Body, ForeColor = FaxTheme.Foreground, Padding = new Padding(0, 4, 0, 4) };
-            _presentationLabel = new Label { Dock = DockStyle.Top, AutoSize = true, Font = FaxTheme.BodyBold, ForeColor = FaxTheme.Accent, Padding = new Padding(0, 4, 0, 0) };
-            infoCard.Controls.Add(_presentationLabel);
-            infoCard.Controls.Add(_endorsementsLabel);
-            infoCard.Controls.Add(_metaLabel);
-            infoCard.Controls.Add(_headerTitle);
+            _infoCard = new UiCard
+            {
+                Dock = DockStyle.Fill,
+                Margin = new Padding(0, 0, 0, FaxTheme.Space2),
+                Padding = new Padding(18, 12, 18, 12)
+            };
+            _infoCard.Resize += (_, _) => LayoutInfoCard();
+            _infoCard.Layout += (_, _) => LayoutInfoCard();
+            SetInfoLines(new[] { ("جارٍ تحميل بيانات الفاكس...", true) });
 
-            var branchesCard = new UiCard { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 0, 10) };
-            _branchesGrid = new UiDataGrid();
-            _branchesGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Branch", HeaderText = "الفرع" });
-            _branchesGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Delivered", HeaderText = "حالة التسليم" });
-            _branchesGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Receiver", HeaderText = "المستلم" });
-            _branchesGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "ReceivedAt", HeaderText = "وقت الاستلام" });
-            _branchesGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "FirstSeen", HeaderText = "أول مشاهدة" });
-            _branchesGrid.Columns.Add(new DataGridViewTextBoxColumn { Name = "LastSeen", HeaderText = "آخر مشاهدة" });
-            branchesCard.Controls.Add(_branchesGrid);
+            var attCard = new UiCard
+            {
+                Dock = DockStyle.Fill,
+                Padding = new Padding(12, 10, 12, 10)
+            };
+            _attachmentsTitle = MakeCardCaption("المرفقات");
 
-            var attCard = new UiCard { Dock = DockStyle.Fill };
-            var attBar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true };
-            var previewBtn = new UiButton { Text = "معاينة المحدد", Variant = UiButtonVariant.Primary, Width = 130 };
+            var attBar = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                Height = 42,
+                WrapContents = false,
+                FlowDirection = FlowDirection.LeftToRight,
+                BackColor = Color.Transparent,
+                Padding = new Padding(0, 2, 0, 2)
+            };
+            var previewBtn = new UiButton
+            {
+                Text = "معاينة المحدد",
+                Variant = UiButtonVariant.Primary,
+                Width = 122,
+                Height = FaxTheme.CompactControlHeight,
+                Margin = new Padding(0, 0, FaxTheme.Space2, 0)
+            };
             previewBtn.Click += (_, _) => PreviewSelected();
-            var downloadOneBtn = new UiButton { Text = "تنزيل المحدد", Variant = UiButtonVariant.Outline, Width = 130 };
+            var downloadOneBtn = new UiButton
+            {
+                Text = "تنزيل المحدد",
+                Variant = UiButtonVariant.Outline,
+                Width = 122,
+                Height = FaxTheme.CompactControlHeight,
+                Margin = new Padding(0, 0, FaxTheme.Space2, 0)
+            };
             downloadOneBtn.Click += async (_, _) => await DownloadSelectedAsync();
-            var downloadAllBtn = new UiButton { Text = "تنزيل الكل", Variant = UiButtonVariant.Outline, Width = 120 };
+            var downloadAllBtn = new UiButton
+            {
+                Text = "تنزيل الكل",
+                Variant = UiButtonVariant.Outline,
+                Width = 112,
+                Height = FaxTheme.CompactControlHeight,
+                Margin = new Padding(0, 0, 0, 0)
+            };
             downloadAllBtn.Click += async (_, _) => await DownloadAllAsync();
             attBar.Controls.Add(previewBtn);
             attBar.Controls.Add(downloadOneBtn);
             attBar.Controls.Add(downloadAllBtn);
 
-            _attachmentsList = new ListBox
-            {
-                Dock = DockStyle.Fill,
-                Font = FaxTheme.Body,
-                BackColor = FaxTheme.Surface,
-                ForeColor = FaxTheme.Foreground,
-                BorderStyle = BorderStyle.FixedSingle,
-                RightToLeft = RightToLeft.Yes
-            };
+            _attachmentsList = new UiListBox { Dock = DockStyle.Fill, Margin = new Padding(0) };
             _attachmentsList.DoubleClick += (_, _) => PreviewSelected();
+
             attCard.Controls.Add(_attachmentsList);
             attCard.Controls.Add(attBar);
+            attCard.Controls.Add(_attachmentsTitle);
 
-            content.Controls.Add(infoCard, 0, 0);
-            content.Controls.Add(branchesCard, 0, 1);
-            content.Controls.Add(attCard, 0, 2);
+            content.Controls.Add(_infoCard, 0, 0);
+            content.Controls.Add(attCard, 0, 1);
 
             Controls.Add(content);
             Controls.Add(toolbar);
@@ -135,42 +188,123 @@ namespace FaxTracker.ServerApp.Forms
 
         public bool Modified { get; private set; }
 
+        private static Label MakeInfoLabel(Font font, Color color)
+        {
+            return new Label
+            {
+                AutoSize = false,
+                Font = font,
+                ForeColor = color,
+                BackColor = Color.Transparent,
+                // Mirrored RTL layout flips alignment, so Left shows at the right side.
+                TextAlign = ContentAlignment.MiddleLeft,
+                UseMnemonic = false
+            };
+        }
+
+        private static Label MakeCardCaption(string text)
+        {
+            return new Label
+            {
+                Dock = DockStyle.Top,
+                Height = 26,
+                Font = FaxTheme.CaptionBold,
+                ForeColor = FaxTheme.MutedForeground,
+                BackColor = Color.Transparent,
+                Text = text,
+                TextAlign = ContentAlignment.MiddleRight,
+                UseMnemonic = false
+            };
+        }
+
+        private void SetInfoLines(IEnumerable<(string Text, bool Heading)> rows)
+        {
+            if (_infoCard == null)
+                return;
+
+            _infoCard.SuspendLayout();
+            try
+            {
+                foreach (var old in _infoLabels)
+                {
+                    _infoCard.Controls.Remove(old);
+                    old.Dispose();
+                }
+                _infoLabels.Clear();
+
+                foreach (var row in rows)
+                {
+                    var label = MakeInfoLabel(row.Heading ? FaxTheme.HeadingSm : FaxTheme.Body, FaxTheme.Foreground);
+                    label.Text = row.Text;
+                    _infoCard.Controls.Add(label);
+                    _infoLabels.Add(label);
+                }
+            }
+            finally
+            {
+                _infoCard.ResumeLayout();
+            }
+
+            LayoutInfoCard();
+        }
+
+        private void LayoutInfoCard()
+        {
+            if (_layingOutInfo || _infoCard == null)
+                return;
+
+            _layingOutInfo = true;
+            try
+            {
+                var pad = _infoCard.Padding;
+                var width = Math.Max(120, _infoCard.ClientSize.Width - pad.Horizontal);
+                var x = pad.Left;
+                var y = pad.Top;
+
+                var flags = TextFormatFlags.WordBreak | TextFormatFlags.Right | TextFormatFlags.RightToLeft | TextFormatFlags.NoPrefix;
+                foreach (var label in _infoLabels)
+                {
+                    if (string.IsNullOrWhiteSpace(label.Text))
+                    {
+                        label.SetBounds(x, y, width, 0);
+                        continue;
+                    }
+
+                    var height = Math.Max(24, TextRenderer.MeasureText(label.Text, label.Font, new Size(width, 0), flags).Height);
+                    label.SetBounds(x, y, width, height);
+                    y += height + 4;
+                }
+
+                var needed = y - 4 + pad.Bottom;
+                if (_infoRow != null && _infoCard.ClientSize.Width > 0 && Math.Abs(_infoRow.Height - needed) > 0.5f)
+                    _infoRow.Height = needed;
+            }
+            finally
+            {
+                _layingOutInfo = false;
+            }
+        }
+
         private async Task LoadAsync()
         {
+            _banner.Clear();
             await AsyncRunner.RunAsync(this, async ct =>
             {
                 _details = await _services.Faxes.GetAsync(_faxId, ct);
                 if (_details == null)
                 {
-                    _banner.ShowMessage(UiBannerKind.Danger, "الفاكس غير موجود.");
+                    _banner.ShowMessage(UiBannerKind.Danger, "الفاكس غير موجود أو تم حذفه.");
+                    SetInfoLines(new[] { ("الفاكس غير متوفر", true) });
                     return;
                 }
 
                 Text = $"تفاصيل الفاكس — {_details.RegistryNo}";
-                _headerTitle.Text = $"{_details.RegistryNo}  —  {_details.Subject}";
-                _metaLabel.Text = $"جهة الوارد: {_details.SourceName}   |   تاريخ التسجيل: {_details.CreatedAt:yyyy-MM-dd HH:mm}";
-                _endorsementsLabel.Text =
-                    $"تأشيرة رئيس الشعبة: {_details.HeadEndorsement ?? "—"}   |   تأشيرة النائب: {_details.DeputyEndorsement ?? "—"}";
+                SetInfoLines(FaxInfoLines.Build(_details));
 
-                _presentationLabel.Text = _details.Presentation == null
-                    ? "لا يوجد عرض شخصي"
-                    : $"عرض شخصي: {_details.Presentation.Presenter ?? "—"} | الموعد: {_details.Presentation.ScheduledAt:yyyy-MM-dd HH:mm} | الحالة: {(_details.Presentation.PresentedAt.HasValue ? "تم العرض" : "قيد الانتظار")}";
-
-                _branchesGrid.Rows.Clear();
-                foreach (var r in _details.Recipients)
-                {
-                    _branchesGrid.Rows.Add(
-                        r.BranchName,
-                        r.ReceivedAt.HasValue ? "تم التسليم" : "لم يُسلَّم",
-                        r.ReceiverName ?? "—",
-                        r.ReceivedAt?.ToString("yyyy-MM-dd HH:mm") ?? "—",
-                        r.FirstSeenAt?.ToString("yyyy-MM-dd HH:mm") ?? "لم يُشاهد",
-                        r.LastSeenAt?.ToString("yyyy-MM-dd HH:mm") ?? "—");
-                }
-
+                _attachmentsTitle.Text = $"المرفقات ({_details.Attachments.Count})";
                 _attachmentsList.Items.Clear();
                 foreach (var a in _details.Attachments)
-                    _attachmentsList.Items.Add($"{a.FileName} ({a.Size / 1024} KB)");
+                    _attachmentsList.Items.Add($"{a.FileName}  —  {Math.Max(1, a.Size / 1024)} KB");
             });
         }
 

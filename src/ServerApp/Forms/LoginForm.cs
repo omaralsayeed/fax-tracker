@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -14,6 +15,9 @@ namespace FaxTracker.ServerApp.Forms
 {
     internal sealed class LoginForm : FaxForm
     {
+        private const int CardWidth = 468;
+        private const int CardPaddingX = 34;
+
         private readonly UiInput _hostInput;
         private readonly UiInput _databaseInput;
         private readonly UiInput _passwordInput;
@@ -23,6 +27,16 @@ namespace FaxTracker.ServerApp.Forms
         private readonly UiButton _cancelButton;
         private readonly UiCard _card;
         private readonly ServerConnectionSettings _config;
+
+        private readonly UiBrandMark _brandMark;
+        private readonly Label _title;
+        private readonly Label _subtitle;
+        private readonly UiField _hostField;
+        private readonly UiField _databaseField;
+        private readonly UiField _passwordField;
+        private readonly Panel _actions;
+        private readonly Label _footerHint;
+        private bool _layingOut;
 
         public LoginForm()
         {
@@ -36,42 +50,40 @@ namespace FaxTracker.ServerApp.Forms
 
             _card = new UiCard
             {
-                Size = new Size(440, 480),
-                Padding = new Padding(FaxTheme.Space6)
+                Size = new Size(CardWidth, 500),
+                Padding = new Padding(0)
             };
 
-            var title = new Label
+            _brandMark = new UiBrandMark { Size = new Size(56, 56) };
+
+            _title = new Label
             {
-                Dock = DockStyle.Top,
-                Height = 40,
                 Font = FaxTheme.HeadingLg,
                 ForeColor = FaxTheme.Foreground,
                 Text = "نظام متابعة الفاكسات",
-                TextAlign = ContentAlignment.MiddleCenter
+                TextAlign = ContentAlignment.MiddleCenter,
+                UseMnemonic = false
             };
 
-            var subtitle = new Label
+            _subtitle = new Label
             {
-                Dock = DockStyle.Top,
-                Height = 28,
                 Font = FaxTheme.Body,
                 ForeColor = FaxTheme.MutedForeground,
-                Text = "نسخة المكتب الرئيسي (admin)",
-                TextAlign = ContentAlignment.MiddleCenter
+                Text = "نسخة المكتب الرئيسي — الدخول بحساب المسؤول",
+                TextAlign = ContentAlignment.MiddleCenter,
+                UseMnemonic = false
             };
 
-            _banner = new UiBanner { Dock = DockStyle.Top, Margin = new Padding(0, 8, 0, 8) };
+            _banner = new UiBanner { Dock = DockStyle.None };
 
-            var hostLabel = CreateFieldLabel("عنوان الخادم");
-            _hostInput = new UiInput { Dock = DockStyle.Top, Text = _config.Host, AccessibleName = "عنوان الخادم" };
+            _hostInput = new UiInput { Text = _config.Host, AccessibleName = "عنوان الخادم" };
+            _hostField = new UiField("عنوان الخادم", _hostInput);
 
-            var dbLabel = CreateFieldLabel("قاعدة البيانات");
-            _databaseInput = new UiInput { Dock = DockStyle.Top, Text = _config.Database, AccessibleName = "قاعدة البيانات" };
+            _databaseInput = new UiInput { Text = _config.Database, AccessibleName = "قاعدة البيانات" };
+            _databaseField = new UiField("قاعدة البيانات", _databaseInput);
 
-            var passLabel = CreateFieldLabel("كلمة مرور المسؤول (admin)");
             _passwordInput = new UiInput
             {
-                Dock = DockStyle.Top,
                 UseSystemPasswordChar = true,
                 AccessibleName = "كلمة المرور"
             };
@@ -83,14 +95,15 @@ namespace FaxTracker.ServerApp.Forms
                     await TryLoginAsync();
                 }
             };
+            _passwordField = new UiField("كلمة مرور المسؤول (admin)", _passwordInput);
 
-            var actions = new FlowLayoutPanel
+            _actions = new FlowLayoutPanel
             {
-                Dock = DockStyle.Bottom,
-                Height = 52,
                 FlowDirection = FlowDirection.RightToLeft,
+                WrapContents = false,
                 BackColor = Color.Transparent,
-                Padding = new Padding(0, FaxTheme.Space2, 0, 0)
+                Padding = new Padding(0, 4, 0, 0),
+                Margin = new Padding(0)
             };
 
             _loginButton = new UiButton
@@ -98,66 +111,150 @@ namespace FaxTracker.ServerApp.Forms
                 Text = "دخول",
                 LoadingText = "جارٍ التحقق...",
                 Variant = UiButtonVariant.Primary,
-                Width = 140
+                Width = 120,
+                Margin = new Padding(0, 0, 8, 0)
             };
             _loginButton.Click += async (_, _) => await TryLoginAsync();
-
-            _cancelButton = new UiButton
-            {
-                Text = "إغلاق",
-                Variant = UiButtonVariant.Outline,
-                DialogResult = DialogResult.Cancel,
-                Width = 100
-            };
-            _cancelButton.Click += (_, _) => Close();
 
             _skipButton = new UiButton
             {
                 Text = "تخطي (اختبار)",
                 LoadingText = "جارٍ التحضير...",
                 Variant = UiButtonVariant.Ghost,
-                Width = 130
+                Width = 126,
+                Margin = new Padding(0, 0, 4, 0)
             };
             _skipButton.Click += async (_, _) => await SkipLoginForTestingAsync();
 
-            actions.Controls.Add(_loginButton);
-            actions.Controls.Add(_skipButton);
-            actions.Controls.Add(_cancelButton);
+            _cancelButton = new UiButton
+            {
+                Text = "إغلاق",
+                Variant = UiButtonVariant.Outline,
+                DialogResult = DialogResult.Cancel,
+                Width = 96,
+                Margin = new Padding(0)
+            };
+            _cancelButton.Click += (_, _) => Close();
+
+            _actions.Controls.Add(_loginButton);
+            _actions.Controls.Add(_skipButton);
+            _actions.Controls.Add(_cancelButton);
+
+            _footerHint = new Label
+            {
+                Font = FaxTheme.Caption,
+                ForeColor = FaxTheme.MutedForeground,
+                Text = "يتصل هذا التطبيق بقاعدة بيانات MariaDB المحلية أو على الشبكة.",
+                TextAlign = ContentAlignment.MiddleCenter,
+                UseMnemonic = false
+            };
 
             AcceptButton = _loginButton;
             CancelButton = _cancelButton;
 
-            // Add in reverse Dock.Top order.
-            _card.Controls.Add(actions);
-            _card.Controls.Add(_passwordInput);
-            _card.Controls.Add(passLabel);
-            _card.Controls.Add(_databaseInput);
-            _card.Controls.Add(dbLabel);
-            _card.Controls.Add(_hostInput);
-            _card.Controls.Add(hostLabel);
+            _card.Controls.Add(_brandMark);
+            _card.Controls.Add(_title);
+            _card.Controls.Add(_subtitle);
             _card.Controls.Add(_banner);
-            _card.Controls.Add(subtitle);
-            _card.Controls.Add(title);
-
+            _card.Controls.Add(_hostField);
+            _card.Controls.Add(_databaseField);
+            _card.Controls.Add(_passwordField);
+            _card.Controls.Add(_actions);
+            _card.Controls.Add(_footerHint);
             Controls.Add(_card);
+
+            _hostField.SizeChanged += (_, _) => LayoutCard();
+            _databaseField.SizeChanged += (_, _) => LayoutCard();
+            _passwordField.SizeChanged += (_, _) => LayoutCard();
+            _banner.SizeChanged += (_, _) => LayoutCard();
+
             Resize += (_, _) => CenterCard();
             Shown += (_, _) =>
             {
+                LayoutCard();
                 CenterCard();
                 _passwordInput.FocusInput();
             };
+
+            LayoutCard();
+            CenterCard();
         }
 
         public ServerServices? AuthenticatedServices { get; private set; }
 
         protected override void OnPaintBackground(PaintEventArgs e)
         {
-            using var brush = FaxTheme.CreateBrandGradient(ClientRectangle);
-            e.Graphics.FillRectangle(brush, ClientRectangle);
+            var g = e.Graphics;
+            using (var brush = FaxTheme.CreateBrandGradient(ClientRectangle))
+                g.FillRectangle(brush, ClientRectangle);
+
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using var soft = new SolidBrush(Color.FromArgb(18, 255, 255, 255));
+            var size = Math.Max(ClientSize.Width, ClientSize.Height);
+            g.FillEllipse(soft, ClientSize.Width - (int)(size * 0.42), -(int)(size * 0.22), (int)(size * 0.72), (int)(size * 0.72));
+            g.FillEllipse(soft, -(int)(size * 0.28), ClientSize.Height - (int)(size * 0.42), (int)(size * 0.68), (int)(size * 0.68));
+            g.SmoothingMode = SmoothingMode.Default;
+        }
+
+        private void LayoutCard()
+        {
+            if (_layingOut || _card == null)
+                return;
+
+            _layingOut = true;
+            try
+            {
+                var contentWidth = CardWidth - CardPaddingX * 2;
+                var x = CardPaddingX;
+                var y = 30;
+
+                _brandMark.SetBounds((CardWidth - _brandMark.Width) / 2, y, _brandMark.Width, _brandMark.Height);
+                y += _brandMark.Height + 14;
+
+                _title.SetBounds(x, y, contentWidth, 38);
+                y += 38;
+
+                _subtitle.SetBounds(x, y, contentWidth, 24);
+                y += 24 + 18;
+
+                if (_banner.Visible)
+                {
+                    _banner.SetBounds(x, y, contentWidth, Math.Max(44, _banner.Height));
+                    y += _banner.Height + 12;
+                }
+
+                _hostField.SetBounds(x, y, contentWidth, _hostField.Height);
+                y += _hostField.Height + 8;
+
+                _databaseField.SetBounds(x, y, contentWidth, _databaseField.Height);
+                y += _databaseField.Height + 8;
+
+                _passwordField.SetBounds(x, y, contentWidth, _passwordField.Height);
+                y += _passwordField.Height + 6;
+
+                _actions.SetBounds(x, y, contentWidth, 46);
+                y += 46 + 8;
+
+                _footerHint.SetBounds(x, y, contentWidth, 34);
+                y += 34 + 24;
+
+                var targetHeight = Math.Max(400, y);
+                if (_card.Height != targetHeight || _card.Width != CardWidth)
+                    _card.Size = new Size(CardWidth, targetHeight);
+
+                CenterCard();
+            }
+            finally
+            {
+                _layingOut = false;
+            }
         }
 
         private void CenterCard()
         {
+            if (_card == null)
+                return;
+
             _card.Location = new Point(
                 Math.Max(16, (ClientSize.Width - _card.Width) / 2),
                 Math.Max(16, (ClientSize.Height - _card.Height) / 2));
@@ -173,6 +270,7 @@ namespace FaxTracker.ServerApp.Forms
             {
                 _passwordInput.SetError("كلمة المرور مطلوبة.");
                 _passwordInput.FocusInput();
+                LayoutCard();
                 return;
             }
 
@@ -194,6 +292,7 @@ namespace FaxTracker.ServerApp.Forms
                     _banner.ShowMessage(
                         UiBannerKind.Danger,
                         $"إصدار قاعدة البيانات ({version}) غير متوافق مع إصدار البرنامج ({Migrator.SchemaVersion}).");
+                    LayoutCard();
                     return;
                 }
 
@@ -216,11 +315,13 @@ namespace FaxTracker.ServerApp.Forms
             {
                 AsyncRunner.LogException(ex);
                 _banner.ShowMessage(UiBannerKind.Danger, AsyncRunner.ToArabicErrorMessage(ex));
+                LayoutCard();
             }
             catch (Exception ex)
             {
                 AsyncRunner.LogException(ex);
                 _banner.ShowMessage(UiBannerKind.Danger, AsyncRunner.ToArabicErrorMessage(ex));
+                LayoutCard();
             }
             finally
             {
@@ -288,6 +389,7 @@ namespace FaxTracker.ServerApp.Forms
             {
                 AsyncRunner.LogException(ex);
                 _banner.ShowMessage(UiBannerKind.Danger, AsyncRunner.ToArabicErrorMessage(ex));
+                LayoutCard();
             }
             finally
             {
@@ -299,16 +401,5 @@ namespace FaxTracker.ServerApp.Forms
                 }
             }
         }
-
-        private static Label CreateFieldLabel(string text) => new Label
-        {
-            Dock = DockStyle.Top,
-            Height = 26,
-            Font = FaxTheme.CaptionBold,
-            ForeColor = FaxTheme.MutedForeground,
-            Text = text,
-            TextAlign = ContentAlignment.BottomLeft,
-            Padding = new Padding(0, 6, 0, 2)
-        };
     }
 }

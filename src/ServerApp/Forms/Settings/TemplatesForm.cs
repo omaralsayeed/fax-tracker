@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -17,9 +17,9 @@ namespace FaxTracker.ServerApp.Forms.Settings
 
         public TemplatesForm(ServerServices services)
         {
-            _services = services;
+            _services = services ?? throw new ArgumentNullException(nameof(services));
             Text = "إدارة قوالب الطباعة (Word)";
-            ApplyDialogBounds(null, 620, 400);
+            ApplyDialogBounds(null, 660, 440);
 
             var header = new UiSectionHeader
             {
@@ -27,17 +27,27 @@ namespace FaxTracker.ServerApp.Forms.Settings
                 Subtitle = "تُحفظ القوالب في قاعدة البيانات لضمان توحيد الطباعة على جميع الأجهزة"
             };
 
-            var card = new UiCard { Dock = DockStyle.Fill };
+            var card = new UiCard { Dock = DockStyle.Fill, Padding = new Padding(18, 14, 18, 14) };
             var stack = new FlowLayoutPanel
             {
                 Dock = DockStyle.Fill,
                 FlowDirection = FlowDirection.TopDown,
                 WrapContents = false,
-                BackColor = Color.Transparent
+                BackColor = Color.Transparent,
+                Padding = new Padding(0)
             };
 
-            stack.Controls.Add(BuildTemplateRow("قالب الفاكس الكامل (fax.docx)", TemplateType.Fax));
-            stack.Controls.Add(BuildTemplateRow("قالب العرض الشخصي (presentation.docx)", TemplateType.Presentation));
+            var faxRow = BuildTemplateRow("قالب الفاكس الكامل (fax.docx)", TemplateType.Fax);
+            var presRow = BuildTemplateRow("قالب العرض الشخصي (presentation.docx)", TemplateType.Presentation);
+            stack.Controls.Add(faxRow);
+            stack.Controls.Add(presRow);
+
+            card.Resize += (_, _) =>
+            {
+                var width = Math.Max(420, card.ClientSize.Width - card.Padding.Horizontal - 4);
+                faxRow.Width = width;
+                presRow.Width = width;
+            };
 
             card.Controls.Add(stack);
             Controls.Add(card);
@@ -48,35 +58,61 @@ namespace FaxTracker.ServerApp.Forms.Settings
         {
             var row = new UiCard
             {
-                Width = 540,
-                Height = 110,
+                Width = 560,
+                Height = 118,
+                Padding = new Padding(16, 12, 16, 12),
                 Margin = new Padding(0, 0, 0, 12)
             };
 
             var lbl = new Label
             {
                 Dock = DockStyle.Top,
-                Height = 26,
+                Height = 28,
                 Font = FaxTheme.HeadingSm,
                 ForeColor = FaxTheme.Foreground,
-                Text = title
+                BackColor = Color.Transparent,
+                Text = title,
+                TextAlign = ContentAlignment.MiddleRight,
+                UseMnemonic = false
             };
 
             var btns = new FlowLayoutPanel
             {
                 Dock = DockStyle.Fill,
+                FlowDirection = FlowDirection.LeftToRight,
                 WrapContents = true,
                 Padding = new Padding(0, 8, 0, 0),
                 BackColor = Color.Transparent
             };
 
-            var openBtn = new UiButton { Text = "فتح في Word", Variant = UiButtonVariant.Outline, Width = 130, Margin = new Padding(4) };
+            var openBtn = new UiButton
+            {
+                Text = "فتح في Word",
+                Variant = UiButtonVariant.Outline,
+                Width = 122,
+                Height = FaxTheme.CompactControlHeight,
+                Margin = new Padding(0, 0, 8, 4)
+            };
             openBtn.Click += async (_, _) => await OpenInWordAsync(type);
 
-            var replaceBtn = new UiButton { Text = "استبدال القالب", Variant = UiButtonVariant.Primary, Width = 135, Margin = new Padding(4) };
+            var replaceBtn = new UiButton
+            {
+                Text = "استبدال القالب",
+                Variant = UiButtonVariant.Primary,
+                Width = 126,
+                Height = FaxTheme.CompactControlHeight,
+                Margin = new Padding(0, 0, 8, 4)
+            };
             replaceBtn.Click += async (_, _) => await ReplaceAsync(type);
 
-            var resetBtn = new UiButton { Text = "استعادة الافتراضي", Variant = UiButtonVariant.Danger, Width = 150, Margin = new Padding(4) };
+            var resetBtn = new UiButton
+            {
+                Text = "استعادة الافتراضي",
+                Variant = UiButtonVariant.Danger,
+                Width = 140,
+                Height = FaxTheme.CompactControlHeight,
+                Margin = new Padding(0, 0, 0, 4)
+            };
             resetBtn.Click += async (_, _) => await ResetAsync(type);
 
             btns.Controls.Add(openBtn);
