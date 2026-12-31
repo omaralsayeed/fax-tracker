@@ -4,12 +4,12 @@ using System.Drawing.Drawing2D;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows.Forms;
-using FaxTracker.Core.Data;
+using FaxTracker.Contracts;
+using FaxTracker.Core.Api;
 using FaxTracker.Core.Models;
 using FaxTracker.Core.Ui;
 using FaxTracker.Core.Ui.Controls;
 using FaxTracker.Core.Ui.Theme;
-using MySqlConnector;
 
 namespace FaxTracker.ServerApp.Forms
 {
@@ -19,11 +19,10 @@ namespace FaxTracker.ServerApp.Forms
         private const int CardPaddingX = 34;
 
         private readonly UiInput _hostInput;
-        private readonly UiInput _databaseInput;
+        private readonly UiInput _usernameInput;
         private readonly UiInput _passwordInput;
         private readonly UiBanner _banner;
         private readonly UiButton _loginButton;
-        private readonly UiButton _skipButton;
         private readonly UiButton _cancelButton;
         private readonly UiCard _card;
         private readonly ServerConnectionSettings _config;
@@ -32,7 +31,7 @@ namespace FaxTracker.ServerApp.Forms
         private readonly Label _title;
         private readonly Label _subtitle;
         private readonly UiField _hostField;
-        private readonly UiField _databaseField;
+        private readonly UiField _userField;
         private readonly UiField _passwordField;
         private readonly Panel _actions;
         private readonly Label _footerHint;
@@ -76,11 +75,11 @@ namespace FaxTracker.ServerApp.Forms
 
             _banner = new UiBanner { Dock = DockStyle.None };
 
-            _hostInput = new UiInput { Text = _config.Host, AccessibleName = "عنوان الخادم" };
-            _hostField = new UiField("عنوان الخادم", _hostInput);
+            _hostInput = new UiInput { Text = _config.DisplayHost, AccessibleName = "عنوان خادم API" };
+            _hostField = new UiField("عنوان الخادم (IP أو IP:منفذ)", _hostInput);
 
-            _databaseInput = new UiInput { Text = _config.Database, AccessibleName = "قاعدة البيانات" };
-            _databaseField = new UiField("قاعدة البيانات", _databaseInput);
+            _usernameInput = new UiInput { Text = "admin", AccessibleName = "اسم المستخدم" };
+            _userField = new UiField("اسم المستخدم", _usernameInput);
 
             _passwordInput = new UiInput
             {
@@ -95,7 +94,7 @@ namespace FaxTracker.ServerApp.Forms
                     await TryLoginAsync();
                 }
             };
-            _passwordField = new UiField("كلمة مرور المسؤول (admin)", _passwordInput);
+            _passwordField = new UiField("كلمة مرور المسؤول", _passwordInput);
 
             _actions = new FlowLayoutPanel
             {
@@ -116,16 +115,6 @@ namespace FaxTracker.ServerApp.Forms
             };
             _loginButton.Click += async (_, _) => await TryLoginAsync();
 
-            _skipButton = new UiButton
-            {
-                Text = "تخطي (اختبار)",
-                LoadingText = "جارٍ التحضير...",
-                Variant = UiButtonVariant.Ghost,
-                Width = 126,
-                Margin = new Padding(0, 0, 4, 0)
-            };
-            _skipButton.Click += async (_, _) => await SkipLoginForTestingAsync();
-
             _cancelButton = new UiButton
             {
                 Text = "إغلاق",
@@ -137,14 +126,13 @@ namespace FaxTracker.ServerApp.Forms
             _cancelButton.Click += (_, _) => Close();
 
             _actions.Controls.Add(_loginButton);
-            _actions.Controls.Add(_skipButton);
             _actions.Controls.Add(_cancelButton);
 
             _footerHint = new Label
             {
                 Font = FaxTheme.Caption,
                 ForeColor = FaxTheme.MutedForeground,
-                Text = "يتصل هذا التطبيق بقاعدة بيانات MariaDB المحلية أو على الشبكة.",
+                Text = "يتصل هذا التطبيق بخدمة FaxTracker API عبر الشبكة المحلية.",
                 TextAlign = ContentAlignment.MiddleCenter,
                 UseMnemonic = false
             };
@@ -157,14 +145,14 @@ namespace FaxTracker.ServerApp.Forms
             _card.Controls.Add(_subtitle);
             _card.Controls.Add(_banner);
             _card.Controls.Add(_hostField);
-            _card.Controls.Add(_databaseField);
+            _card.Controls.Add(_userField);
             _card.Controls.Add(_passwordField);
             _card.Controls.Add(_actions);
             _card.Controls.Add(_footerHint);
             Controls.Add(_card);
 
             _hostField.SizeChanged += (_, _) => LayoutCard();
-            _databaseField.SizeChanged += (_, _) => LayoutCard();
+            _userField.SizeChanged += (_, _) => LayoutCard();
             _passwordField.SizeChanged += (_, _) => LayoutCard();
             _banner.SizeChanged += (_, _) => LayoutCard();
 
@@ -226,8 +214,8 @@ namespace FaxTracker.ServerApp.Forms
                 _hostField.SetBounds(x, y, contentWidth, _hostField.Height);
                 y += _hostField.Height + 8;
 
-                _databaseField.SetBounds(x, y, contentWidth, _databaseField.Height);
-                y += _databaseField.Height + 8;
+                _userField.SetBounds(x, y, contentWidth, _userField.Height);
+                y += _userField.Height + 8;
 
                 _passwordField.SetBounds(x, y, contentWidth, _passwordField.Height);
                 y += _passwordField.Height + 6;
@@ -263,9 +251,18 @@ namespace FaxTracker.ServerApp.Forms
         private async Task TryLoginAsync()
         {
             _banner.Clear();
+            _usernameInput.SetError(null);
             _passwordInput.SetError(null);
 
+            var username = _usernameInput.Text.Trim();
             var password = _passwordInput.Text;
+            if (username.Length == 0)
+            {
+                _usernameInput.SetError("اسم المستخدم مطلوب.");
+                _usernameInput.FocusInput();
+                LayoutCard();
+                return;
+            }
             if (string.IsNullOrEmpty(password))
             {
                 _passwordInput.SetError("كلمة المرور مطلوبة.");
@@ -274,36 +271,37 @@ namespace FaxTracker.ServerApp.Forms
                 return;
             }
 
-            _config.Host = string.IsNullOrWhiteSpace(_hostInput.Text) ? "127.0.0.1" : _hostInput.Text.Trim();
-            _config.Database = string.IsNullOrWhiteSpace(_databaseInput.Text) ? "fax_tracker" : _databaseInput.Text.Trim();
+            _config.ApplyHostInput(_hostInput.Text);
 
             _loginButton.IsLoading = true;
-            _skipButton.Enabled = false;
             _cancelButton.Enabled = false;
 
+            FaxTrackerApiClient? api = null;
             try
             {
-                var connStr = _config.BuildConnectionString("admin", password);
-                var db = new Db(connStr);
+                api = new FaxTrackerApiClient(_config.BuildBaseUrl());
+                var login = await api.LoginAsync(username, password);
 
-                var version = await Migrator.GetSchemaVersionAsync(db);
-                if (version != Migrator.SchemaVersion)
+                if (!string.Equals(login.Role, UserRoles.Admin, StringComparison.OrdinalIgnoreCase))
                 {
-                    _banner.ShowMessage(
-                        UiBannerKind.Danger,
-                        $"إصدار قاعدة البيانات ({version}) غير متوافق مع إصدار البرنامج ({Migrator.SchemaVersion}).");
+                    await api.LogoutAsync();
+                    api.Dispose();
+                    api = null;
+                    _banner.ShowMessage(UiBannerKind.Danger, "هذا الحساب مخصص لنسخة الفرع وليس للمكتب الرئيسي.");
                     LayoutCard();
                     return;
                 }
 
-                var services = new ServerServices(db, "admin");
-                await services.Soldiers.DischargeDueAsync();
+                var services = new ServerServices(api, login.Username);
+                api = null; // Ownership transferred to ServerServices.
 
-                using (var conn = await db.OpenAsync())
-                using (var tx = await conn.BeginTransactionAsync())
+                try
                 {
-                    await services.Audit.WriteAsync(tx, AuditAction.Login, "session", null, new { role = "admin" });
-                    await tx.CommitAsync();
+                    await services.Soldiers.DischargeDueAsync();
+                }
+                catch (Exception dischargeEx)
+                {
+                    AsyncRunner.LogException(dischargeEx);
                 }
 
                 _config.Save();
@@ -311,14 +309,9 @@ namespace FaxTracker.ServerApp.Forms
                 DialogResult = DialogResult.OK;
                 Close();
             }
-            catch (MySqlException ex)
-            {
-                AsyncRunner.LogException(ex);
-                _banner.ShowMessage(UiBannerKind.Danger, AsyncRunner.ToArabicErrorMessage(ex));
-                LayoutCard();
-            }
             catch (Exception ex)
             {
+                api?.Dispose();
                 AsyncRunner.LogException(ex);
                 _banner.ShowMessage(UiBannerKind.Danger, AsyncRunner.ToArabicErrorMessage(ex));
                 LayoutCard();
@@ -328,75 +321,6 @@ namespace FaxTracker.ServerApp.Forms
                 if (!IsDisposed)
                 {
                     _loginButton.IsLoading = false;
-                    _skipButton.Enabled = true;
-                    _cancelButton.Enabled = true;
-                }
-            }
-        }
-
-        private async Task SkipLoginForTestingAsync()
-        {
-            _banner.Clear();
-            _loginButton.Enabled = false;
-            _skipButton.IsLoading = true;
-            _cancelButton.Enabled = false;
-
-            try
-            {
-                var dbName = string.IsNullOrWhiteSpace(_databaseInput.Text) ? "fax_tracker" : _databaseInput.Text.Trim();
-                var envConn = Environment.GetEnvironmentVariable("FAX_TRACKER_TEST_DB")
-                              ?? Environment.GetEnvironmentVariable("FAX_TRACKER_TEST_DB", EnvironmentVariableTarget.User);
-
-                string connStr;
-                if (!string.IsNullOrWhiteSpace(envConn))
-                {
-                    var builder = new MySqlConnectionStringBuilder(envConn)
-                    {
-                        Database = string.Empty,
-                        CharacterSet = "utf8mb4"
-                    };
-                    using (var rootConn = new MySqlConnection(builder.ConnectionString))
-                    {
-                        await rootConn.OpenAsync();
-                        using var cmd = rootConn.CreateCommand();
-                        cmd.CommandText = $"CREATE DATABASE IF NOT EXISTS `{dbName.Replace("`", "``")}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;";
-                        await cmd.ExecuteNonQueryAsync();
-                    }
-
-                    builder.Database = dbName;
-                    connStr = builder.ConnectionString;
-                }
-                else
-                {
-                    _config.Host = string.IsNullOrWhiteSpace(_hostInput.Text) ? "127.0.0.1" : _hostInput.Text.Trim();
-                    _config.Database = dbName;
-                    connStr = _config.BuildConnectionString("admin", string.Empty);
-                }
-
-                var db = new Db(connStr);
-                var scriptFolder = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "db"));
-                if (!Directory.Exists(scriptFolder))
-                    scriptFolder = Path.Combine(AppContext.BaseDirectory, "db");
-
-                if (Directory.Exists(scriptFolder) && await Migrator.GetSchemaVersionAsync(db) == 0)
-                    await Migrator.ApplyAsync(db, scriptFolder);
-
-                AuthenticatedServices = new ServerServices(db, "admin (test)");
-                DialogResult = DialogResult.OK;
-                Close();
-            }
-            catch (Exception ex)
-            {
-                AsyncRunner.LogException(ex);
-                _banner.ShowMessage(UiBannerKind.Danger, AsyncRunner.ToArabicErrorMessage(ex));
-                LayoutCard();
-            }
-            finally
-            {
-                if (!IsDisposed)
-                {
-                    _loginButton.Enabled = true;
-                    _skipButton.IsLoading = false;
                     _cancelButton.Enabled = true;
                 }
             }

@@ -194,7 +194,7 @@ var
   PortValue: Integer;
 begin
   ServerHost := '192.168.1.100';
-  ServerPort := 3306;
+  ServerPort := 5080;
 
   Existing := ReadText(ExpandConstant('{localappdata}') + '\FaxTracker\client-config.json');
   if Existing <> '' then
@@ -202,16 +202,16 @@ begin
     HostValue := ExtractJsonString(Existing, 'Host');
     if IsSafeHost(HostValue) then
       ServerHost := HostValue;
-    ServerPort := ExtractJsonInt(Existing, 'Port', 3306);
-    if (ServerPort < 1) or (ServerPort > 65535) then
-      ServerPort := 3306;
+    ServerPort := ExtractJsonInt(Existing, 'Port', 5080);
+    if (ServerPort < 1) or (ServerPort > 65535) or (ServerPort = 3306) then
+      ServerPort := 5080;
   end;
 
   ServerPage := CreateInputQueryPage(
     wpSelectDir,
     'إعداد الاتصال بالخادم',
-    'عنوان خادم قاعدة البيانات (جهاز المكتب الرئيسي)',
-    'أدخل عنوان IP أو اسم خادم المكتب الرئيسي والمنفذ (الافتراضي 3306). سيتم اختبار الاتصال قبل المتابعة.');
+    'عنوان خدمة FaxTracker API (جهاز المكتب الرئيسي)',
+    'أدخل عنوان IP أو اسم جهاز المكتب الرئيسي ومنفذ API (الافتراضي 5080). سيتم اختبار الاتصال قبل المتابعة.');
   ServerPage.Add('عنوان الخادم (IP):', False);
   ServerPage.Add('المنفذ:', False);
   ServerPage.Values[0] := ServerHost;
@@ -246,9 +246,9 @@ begin
 
     if not TestTcpConnection(HostValue, PortValue) then
     begin
-      if MsgBox('تعذر الاتصال بالخادم ' + HostValue + ':' + IntToStr(PortValue) +
+      if MsgBox('تعذر الاتصال بخدمة API على ' + HostValue + ':' + IntToStr(PortValue) +
         '.' + #13#10#13#10 +
-        'تأكد من تشغيل جهاز الخادم واتصاله بالشبكة ومن السماح للمنفذ 3306 في جدار الحماية.' + #13#10 +
+        'تأكد من تشغيل خدمة FaxTrackerApi واتصال الشبكة ومن السماح للمنفذ ' + IntToStr(PortValue) + ' في جدار الحماية.' + #13#10 +
         'هل تريد حفظ العنوان والمتابعة على أي حال؟', mbConfirmation, MB_YESNO) <> IDYES then
       begin
         Result := False;
@@ -304,7 +304,6 @@ begin
       '{' + #13#10 +
       '  "Host": "' + EscapeJson(ServerHost) + '",' + #13#10 +
       '  "Port": ' + IntToStr(ServerPort) + ',' + #13#10 +
-      '  "Database": "fax_tracker",' + #13#10 +
       '  "AutoStartConfigured": false' + #13#10 +
       '}' + #13#10);
   end;

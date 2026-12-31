@@ -83,6 +83,12 @@ namespace FaxTracker.Core.Ui
             if (ex == null)
                 return "حدث خطأ غير متوقع.";
 
+            if (ex is FaxTracker.Core.Api.ApiException apiEx)
+                return apiEx.Message;
+
+            if (ex is System.Net.Http.HttpRequestException || ex is System.Net.Sockets.SocketException || ex is TimeoutException)
+                return "تعذر الاتصال بخادم API. تأكد من تشغيل خدمة الخادم والشبكة.";
+
             if (ex is MySqlConnector.MySqlException myEx)
             {
                 return myEx.Number switch

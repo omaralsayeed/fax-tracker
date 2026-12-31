@@ -215,7 +215,7 @@ namespace FaxTracker.ServerApp.Forms.Settings
 
             await AsyncRunner.RunAsync(this, async ct =>
             {
-                await _services.Accounts.ResetPasswordAsync(branch.DbUsername, _passInput.Text, ct);
+                await _services.Branches.ResetPasswordAsync(branch.Id, _passInput.Text, ct);
                 _passInput.Text = string.Empty;
                 UiToast.ShowToast(this, "تم تحديث كلمة مرور الفرع.");
             });

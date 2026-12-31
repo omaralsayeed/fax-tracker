@@ -407,11 +407,8 @@ namespace FaxTracker.ServerApp.Forms
 
                 await _services.Print.PrintAsync(detailsList, TemplateType.Fax, printDlg.PrinterSettings.PrinterName, progress, ct);
 
-                using var conn = await _services.Db.OpenAsync(ct);
-                using var tx = await conn.BeginTransactionAsync(ct);
                 foreach (var d in detailsList)
-                    await _services.Audit.WriteAsync(tx, AuditAction.Print, "fax", d.Id, new { bulk = true }, null, ct);
-                await tx.CommitAsync(ct);
+                    await _services.Api.LogFaxActionAsync(d.Id, AuditAction.Print, new { bulk = true }, ct);
             });
 
             if (ok)

@@ -220,15 +220,6 @@ namespace FaxTracker.ServerApp.Forms.Settings
 
             try
             {
-                if (string.IsNullOrWhiteSpace(_config.DataDir) || string.IsNullOrWhiteSpace(_config.BaseDir))
-                {
-                    var paths = await BackupRunner.DiscoverServerPathsAsync(_services.Db);
-                    if (!string.IsNullOrWhiteSpace(paths.DataDir))
-                        _config.DataDir = paths.DataDir!;
-                    if (!string.IsNullOrWhiteSpace(paths.BaseDir))
-                        _config.BaseDir = paths.BaseDir!;
-                }
-
                 _config.ResolveMariaBackupPath();
                 if (!string.IsNullOrWhiteSpace(_config.BackupRoot))
                 {
@@ -618,19 +609,10 @@ namespace FaxTracker.ServerApp.Forms.Settings
             }
         }
 
-        private async Task WriteAuditAsync(AuditAction action, object details)
+        private Task WriteAuditAsync(AuditAction action, object details)
         {
-            try
-            {
-                using var conn = await _services.Db.OpenAsync();
-                using var tx = await conn.BeginTransactionAsync();
-                await _services.Audit.WriteAsync(tx, action, "backup", null, details, actorOverride: null);
-                await tx.CommitAsync();
-            }
-            catch (Exception ex)
-            {
-                AsyncRunner.LogException(ex);
-            }
+            // Backup runs locally via BackupTool which records backup state in manifest/logs.
+            return Task.CompletedTask;
         }
 
         private static string? ResolveBackupToolPath()

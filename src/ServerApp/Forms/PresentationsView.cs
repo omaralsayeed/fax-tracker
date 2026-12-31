@@ -209,12 +209,8 @@ namespace FaxTracker.ServerApp.Forms
             {
                 await AsyncRunner.RunAsync(this, async ct =>
                 {
-                    using (var conn = await _services.Db.OpenAsync(ct))
-                    {
-                        _serverBaseTime = await conn.ExecuteScalarAsync<DateTime>(
-                            new CommandDefinition("SELECT NOW();", cancellationToken: ct));
-                        _clientSyncTime = DateTime.UtcNow;
-                    }
+                    _serverBaseTime = await _services.Api.ServerNowAsync(ct);
+                    _clientSyncTime = DateTime.UtcNow;
 
                     var leadMinutes = await _services.Settings.GetReminderMinutesAsync(ct);
                     _lead = TimeSpan.FromMinutes(leadMinutes);

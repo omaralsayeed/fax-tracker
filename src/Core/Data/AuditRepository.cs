@@ -15,6 +15,42 @@ namespace FaxTracker.Core.Data
     {
         public const int PageSize = 50;
 
+        public sealed record AuditContext(string Actor, string MachineName);
+
+        private static readonly System.Threading.AsyncLocal<AuditContext?> AmbientContext = new System.Threading.AsyncLocal<AuditContext?>();
+
+        public static AuditContext? CurrentContext
+        {
+            get => AmbientContext.Value;
+            set => AmbientContext.Value = value;
+        }
+
+        public static IDisposable UseContext(string actor, string machineName)
+        {
+            var previous = AmbientContext.Value;
+            AmbientContext.Value = new AuditContext(actor, machineName);
+            return new AuditContextScope(previous);
+        }
+
+        private sealed class AuditContextScope : IDisposable
+        {
+            private readonly AuditContext? _previous;
+            private bool _disposed;
+
+            public AuditContextScope(AuditContext? previous)
+            {
+                _previous = previous;
+            }
+
+            public void Dispose()
+            {
+                if (_disposed)
+                    return;
+                _disposed = true;
+                AmbientContext.Value = _previous;
+            }
+        }
+
         private static readonly JsonSerializerSettings JsonSettings = new JsonSerializerSettings
         {
             NullValueHandling = NullValueHandling.Include,
@@ -78,8 +114,14 @@ namespace FaxTracker.Core.Data
             if (string.IsNullOrWhiteSpace(entity))
                 throw new ArgumentException("Entity name cannot be empty.", nameof(entity));
 
+            var ambient = AmbientContext.Value;
+            var effectiveActor = actorOverride ?? ambient?.Actor;
+            var effectiveMachine = !string.IsNullOrWhiteSpace(ambient?.MachineName)
+                ? ambient!.MachineName
+                : Environment.MachineName;
+
             var json = SerializeDetails(details);
-            var sql = actorOverride == null
+            var sql = effectiveActor == null
                 ? @"INSERT INTO audit_log (at, actor, machine_name, action, entity, entity_id, details)
                     VALUES (NOW(), SUBSTRING_INDEX(USER(), '@', 1), @machineName, @action, @entity, @entityId, @details);"
                 : @"INSERT INTO audit_log (at, actor, machine_name, action, entity, entity_id, details)
@@ -89,8 +131,8 @@ namespace FaxTracker.Core.Data
                 sql,
                 new
                 {
-                    actor = actorOverride,
-                    machineName = Environment.MachineName,
+                    actor = effectiveActor,
+                    machineName = effectiveMachine,
                     action = action.ToString(),
                     entity = entity.Trim(),
                     entityId,

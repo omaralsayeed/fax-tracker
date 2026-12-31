@@ -3,6 +3,8 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using FaxTracker.Contracts;
+using FaxTracker.Core.Api;
 using FaxTracker.Core.Data;
 using FaxTracker.Core.Ui;
 using FaxTracker.Core.Ui.Controls;
@@ -323,14 +325,17 @@ namespace FaxTracker.ClientApp.Forms
 
             _loginButton.IsLoading = true;
             _cancelButton.Enabled = false;
+            FaxTrackerApiClient? api = null;
             try
             {
-                var db = new Db(_config.BuildConnectionString(username, password));
-                var gateway = new BranchGateway(db);
-                var result = await gateway.LoginAsync();
+                api = new FaxTrackerApiClient(_config.BuildBaseUrl());
+                var result = await api.LoginAsync(username, password);
 
                 if (result.SchemaVersion != Migrator.SchemaVersion)
                 {
+                    await api.LogoutAsync();
+                    api.Dispose();
+                    api = null;
                     _banner.ShowMessage(
                         UiBannerKind.Danger,
                         $"إصدار قاعدة البيانات ({result.SchemaVersion}) غير متوافق مع إصدار البرنامج ({Migrator.SchemaVersion}). يرجى تحديث البرنامج.");
@@ -338,9 +343,14 @@ namespace FaxTracker.ClientApp.Forms
                     return;
                 }
 
-                if (!result.Branch.IsActive)
+                if (!string.Equals(result.Role, UserRoles.Branch, StringComparison.OrdinalIgnoreCase) ||
+                    result.Branch == null ||
+                    !result.Branch.IsActive)
                 {
-                    _banner.ShowMessage(UiBannerKind.Danger, "الحساب معطل أو غير مصرح له. راجع مكتب المتابعة.");
+                    await api.LogoutAsync();
+                    api.Dispose();
+                    api = null;
+                    _banner.ShowMessage(UiBannerKind.Danger, "الحساب معطل أو غير مصرح له كحساب فرع. راجع مكتب المتابعة.");
                     LayoutCard();
                     return;
                 }
@@ -359,13 +369,15 @@ namespace FaxTracker.ClientApp.Forms
                     AsyncRunner.LogException(rememberEx);
                 }
 
-                Services = new ClientServices(db, result.Branch);
+                Services = new ClientServices(api, result.Branch);
+                api = null; // Ownership transferred to ClientServices.
                 LoggedInAutomatically = automatic;
                 DialogResult = DialogResult.OK;
                 Close();
             }
             catch (Exception ex)
             {
+                api?.Dispose();
                 AsyncRunner.LogException(ex);
                 _banner.ShowMessage(UiBannerKind.Danger, AsyncRunner.ToArabicErrorMessage(ex));
                 LayoutCard();

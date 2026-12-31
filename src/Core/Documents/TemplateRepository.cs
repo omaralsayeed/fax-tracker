@@ -11,12 +11,6 @@ using FaxTracker.Core.Models;
 
 namespace FaxTracker.Core.Documents
 {
-    public enum TemplateType
-    {
-        Fax,
-        Presentation
-    }
-
     public sealed class TemplateRepository
     {
         private readonly Db _db;

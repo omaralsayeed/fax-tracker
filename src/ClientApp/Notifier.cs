@@ -13,7 +13,7 @@ using Microsoft.Win32;
 namespace FaxTracker.ClientApp
 {
     /// <summary>
-    /// Polls <see cref="BranchGateway.NewSinceAsync"/> for new faxes assigned to this branch.
+    /// Polls <see cref="BranchApiGateway.NewSinceAsync"/> for new faxes assigned to this branch.
     /// The watermark (last seen recipient id) is persisted per branch so a restart never
     /// re-notifies old rows. If the server is unreachable the watermark is left untouched.
     /// </summary>
@@ -21,18 +21,18 @@ namespace FaxTracker.ClientApp
     {
         private static readonly TimeSpan DefaultInterval = TimeSpan.FromMinutes(10);
 
-        private readonly BranchGateway _gateway;
+        private readonly BranchApiGateway _gateway;
         private readonly int _branchId;
         private readonly string _watermarkPath;
         private readonly System.Windows.Forms.Timer _timer;
         private bool _checking;
 
-        public Notifier(BranchGateway gateway, int branchId)
+        public Notifier(BranchApiGateway gateway, int branchId)
             : this(gateway, branchId, DefaultWatermarkPath(branchId), DefaultInterval)
         {
         }
 
-        internal Notifier(BranchGateway gateway, int branchId, string watermarkPath, TimeSpan interval)
+        internal Notifier(BranchApiGateway gateway, int branchId, string watermarkPath, TimeSpan interval)
         {
             _gateway = gateway ?? throw new ArgumentNullException(nameof(gateway));
             _branchId = branchId;

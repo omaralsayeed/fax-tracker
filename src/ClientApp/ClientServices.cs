@@ -1,14 +1,13 @@
 using System;
 using System.Collections.Generic;
-using System.Net.Sockets;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-using FaxTracker.Core.Data;
+using FaxTracker.Core.Api;
 using FaxTracker.Core.Documents;
 using FaxTracker.Core.Models;
 using FaxTracker.Core.Ui;
 using FaxTracker.Core.Ui.Controls;
-using MySqlConnector;
 
 namespace FaxTracker.ClientApp
 {
@@ -21,34 +20,74 @@ namespace FaxTracker.ClientApp
 
     internal static class ClientErrors
     {
-        public static bool IsConnectivity(Exception ex)
+        public static bool IsConnectivity(Exception ex) => FaxTrackerApiClient.IsConnectivityError(ex);
+    }
+
+    internal sealed class BranchApiGateway
+    {
+        private readonly FaxTrackerApiClient _api;
+        private readonly Branch _branch;
+
+        public BranchApiGateway(FaxTrackerApiClient api, Branch branch)
         {
-            for (Exception? current = ex; current != null; current = current.InnerException)
-            {
-                if (current is MySqlException my)
-                {
-                    switch (my.Number)
-                    {
-                        case 0:
-                        case 1040:
-                        case 1042:
-                        case 1130:
-                        case 2002:
-                        case 2003:
-                        case 2006:
-                        case 2013:
-                        case 2014:
-                        case 2015:
-                            return true;
-                    }
-                }
-
-                if (current is SocketException || current is TimeoutException)
-                    return true;
-            }
-
-            return false;
+            _api = api ?? throw new ArgumentNullException(nameof(api));
+            _branch = branch ?? throw new ArgumentNullException(nameof(branch));
         }
+
+        public Task<Page<FaxRow>> ListFaxesAsync(
+            FaxFilter? filter,
+            bool includeOthers,
+            bool presentationsOnly,
+            int page,
+            CancellationToken cancellationToken = default) =>
+            _api.ListBranchFaxesAsync(filter, includeOthers, presentationsOnly, page, cancellationToken);
+
+        public Task<FaxDetails?> GetFaxAsync(int id, CancellationToken cancellationToken = default) =>
+            _api.GetFaxAsync(id, cancellationToken);
+
+        public Task<IReadOnlyList<Soldier>> ListSoldiersAsync(CancellationToken cancellationToken = default) =>
+            _api.ListActiveSoldiersAsync(_branch.Id, cancellationToken);
+
+        public Task DeliverAsync(
+            int faxId,
+            int soldierId,
+            DateTime? receivedAt,
+            CancellationToken cancellationToken = default) =>
+            _api.DeliverAsync(faxId, _branch.Id, soldierId, receivedAt, cancellationToken);
+
+        public Task<IReadOnlyList<NewFaxNotification>> NewSinceAsync(
+            long lastRecipientId,
+            CancellationToken cancellationToken = default) =>
+            _api.NewSinceAsync(lastRecipientId, cancellationToken);
+
+        public Task LogAsync(AuditAction action, int faxId, CancellationToken cancellationToken = default)
+        {
+            if (action != AuditAction.Download && action != AuditAction.Print && action != AuditAction.Export)
+                throw new ArgumentException("الفرع مسموح له بتسجيل التحميل أو الطباعة أو التصدير فقط.", nameof(action));
+
+            return _api.LogFaxActionAsync(faxId, action, new { branch_id = _branch.Id }, cancellationToken);
+        }
+
+        public Task<DateTime> ServerNowAsync(CancellationToken cancellationToken = default) =>
+            _api.ServerNowAsync(cancellationToken);
+
+        public Task<IReadOnlyList<Branch>> ListBranchesAsync(CancellationToken cancellationToken = default) =>
+            _api.ListBranchesAsync(includeInactive: false, cancellationToken);
+
+        public Task<IReadOnlyList<Source>> ListSourcesAsync(CancellationToken cancellationToken = default) =>
+            _api.ListSourcesAsync(cancellationToken);
+
+        public Task<byte[]?> GetLogoAsync(CancellationToken cancellationToken = default) =>
+            _api.GetSettingAsync(FaxTrackerApiClient.LogoKey, cancellationToken);
+
+        public Task<int> GetReminderMinutesAsync(CancellationToken cancellationToken = default) =>
+            _api.GetReminderMinutesAsync(cancellationToken);
+
+        public Task<byte[]> GetTemplateAsync(TemplateType type, CancellationToken cancellationToken = default) =>
+            _api.GetTemplateAsync(type, cancellationToken);
+
+        public Task CopyAttachmentToAsync(int attachmentId, Stream target, CancellationToken cancellationToken = default) =>
+            _api.CopyAttachmentToAsync(attachmentId, target, cancellationToken);
     }
 
     internal sealed class ClientServices
@@ -56,11 +95,11 @@ namespace FaxTracker.ClientApp
         private IReadOnlyList<Branch>? _branches;
         private IReadOnlyList<Source>? _sources;
 
-        public ClientServices(Db db, Branch branch)
+        public ClientServices(FaxTrackerApiClient api, Branch branch)
         {
-            Db = db ?? throw new ArgumentNullException(nameof(db));
+            Api = api ?? throw new ArgumentNullException(nameof(api));
             Branch = branch ?? throw new ArgumentNullException(nameof(branch));
-            Gateway = new BranchGateway(db);
+            Gateway = new BranchApiGateway(api, branch);
             Print = new PrintService(
                 () => new WordAutomation(),
                 (type, ct) => Gateway.GetTemplateAsync(type, ct),
@@ -68,9 +107,9 @@ namespace FaxTracker.ClientApp
                 (attachmentId, stream, ct) => Gateway.CopyAttachmentToAsync(attachmentId, stream, ct));
         }
 
-        public Db Db { get; }
+        public FaxTrackerApiClient Api { get; }
         public Branch Branch { get; }
-        public BranchGateway Gateway { get; }
+        public BranchApiGateway Gateway { get; }
         public PrintService Print { get; }
 
         public ConnectionState ConnectionState { get; private set; } = ConnectionState.Online;

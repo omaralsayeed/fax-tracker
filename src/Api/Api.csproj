@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>FaxTracker.Api</RootNamespace>
+    <AssemblyName>FaxTracker.Api</AssemblyName>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Contracts\Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Dapper" Version="2.1.66" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.0" />
+    <PackageReference Include="MySqlConnector" Version="2.6.1" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+
+  <!-- Reuse the exact tested SQL repositories from Core without WinForms dependencies -->
+  <ItemGroup>
+    <Compile Include="..\Core\Data\AttachmentRepository.cs" Link="Data\AttachmentRepository.cs" />
+    <Compile Include="..\Core\Data\AuditRepository.cs" Link="Data\AuditRepository.cs" />
+    <Compile Include="..\Core\Data\Db.cs" Link="Data\Db.cs" />
+    <Compile Include="..\Core\Data\DeliveryRepository.cs" Link="Data\DeliveryRepository.cs" />
+    <Compile Include="..\Core\Data\FaxRepository.cs" Link="Data\FaxRepository.cs" />
+    <Compile Include="..\Core\Data\FaxRowDto.cs" Link="Data\FaxRowDto.cs" />
+    <Compile Include="..\Core\Data\Migrator.cs" Link="Data\Migrator.cs" />
+    <Compile Include="..\Core\Data\SettingsRepository.cs" Link="Data\SettingsRepository.cs" />
+    <Compile Include="..\Core\Data\SoldierRepository.cs" Link="Data\SoldierRepository.cs" />
+    <Compile Include="..\Core\Data\SourceRepository.cs" Link="Data\SourceRepository.cs" />
+    <Compile Include="..\Core\Data\SqlScriptParser.cs" Link="Data\SqlScriptParser.cs" />
+  </ItemGroup>
+</Project>

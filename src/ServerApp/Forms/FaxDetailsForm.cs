@@ -344,12 +344,7 @@ namespace FaxTracker.ServerApp.Forms
                     await _services.Attachments.CopyToAsync(att.Id, fs, ct);
                 }
 
-                using (var conn = await _services.Db.OpenAsync(ct))
-                using (var tx = await conn.BeginTransactionAsync(ct))
-                {
-                    await _services.Audit.WriteAsync(tx, AuditAction.Download, "fax", _faxId, new { attachment_id = att.Id, file_name = att.FileName }, null, ct);
-                    await tx.CommitAsync(ct);
-                }
+                await _services.Api.LogFaxActionAsync(_faxId, AuditAction.Download, new { attachment_id = att.Id, file_name = att.FileName }, ct);
 
                 UiToast.ShowToast(this, "تم حفظ المرفق بنجاح.");
             });
@@ -373,12 +368,7 @@ namespace FaxTracker.ServerApp.Forms
                     await _services.Attachments.CopyToAsync(att.Id, fs, ct);
                 }
 
-                using (var conn = await _services.Db.OpenAsync(ct))
-                using (var tx = await conn.BeginTransactionAsync(ct))
-                {
-                    await _services.Audit.WriteAsync(tx, AuditAction.Download, "fax", _faxId, new { count = _details.Attachments.Count, all = true }, null, ct);
-                    await tx.CommitAsync(ct);
-                }
+                await _services.Api.LogFaxActionAsync(_faxId, AuditAction.Download, new { count = _details.Attachments.Count, all = true }, ct);
 
                 UiToast.ShowToast(this, $"تم تنزيل {_details.Attachments.Count} مرفق.");
             });
@@ -400,10 +390,7 @@ namespace FaxTracker.ServerApp.Forms
             var ok = await PrintProgressDialog.RunAsync(this, "جارٍ الطباعة...", async (progress, ct) =>
             {
                 await _services.Print.PrintAsync(new[] { _details }, type, printDlg.PrinterSettings.PrinterName, progress, ct);
-                using var conn = await _services.Db.OpenAsync(ct);
-                using var tx = await conn.BeginTransactionAsync(ct);
-                await _services.Audit.WriteAsync(tx, AuditAction.Print, "fax", _faxId, new { template = type.ToString() }, null, ct);
-                await tx.CommitAsync(ct);
+                await _services.Api.LogFaxActionAsync(_faxId, AuditAction.Print, new { template = type.ToString() }, ct);
             });
 
             if (ok)
@@ -430,10 +417,7 @@ namespace FaxTracker.ServerApp.Forms
             var ok = await PrintProgressDialog.RunAsync(this, "جارٍ التصدير...", async (progress, ct) =>
             {
                 await _services.Print.ExportAsync(new[] { _details }, TemplateType.Fax, format, dlg.FileName, progress, ct);
-                using var conn = await _services.Db.OpenAsync(ct);
-                using var tx = await conn.BeginTransactionAsync(ct);
-                await _services.Audit.WriteAsync(tx, AuditAction.Export, "fax", _faxId, new { format = format.ToString() }, null, ct);
-                await tx.CommitAsync(ct);
+                await _services.Api.LogFaxActionAsync(_faxId, AuditAction.Export, new { format = format.ToString() }, ct);
             });
 
             if (ok)

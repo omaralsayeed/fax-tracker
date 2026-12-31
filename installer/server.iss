@@ -40,6 +40,7 @@ Name: "desktopicon"; Description: "إنشاء اختصار على سطح الم�
 
 [Files]
 Source: "..\src\ServerApp\bin\Release\net48\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.pdb"
+Source: "..\src\Api\publish\*"; DestDir: "{app}\Api"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.pdb"
 Source: "..\src\BackupTool\bin\Release\net48\*"; DestDir: "{app}\BackupTool"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "*.pdb"
 Source: "..\db\*.sql"; DestDir: "{app}\db"; Flags: ignoreversion
 Source: "my.ini"; DestDir: "{tmp}"; Flags: dontcopy
@@ -495,14 +496,52 @@ begin
     TmpDir + '\faxtracker-events.log') then
     FailInstall('فشل تثبيت أحداث قاعدة البيانات. راجع ' + TmpDir + '\faxtracker-events.log');
 
-  // 5. Firewall rule (LAN only: domain/private profiles, local subnet)
+  if not RunMysqlFile(MariaDir, Cnf, 'fax_tracker', AppDir + '\db\005_api_auth.sql',
+    TmpDir + '\faxtracker-api-auth.log') then
+    FailInstall('فشل إنشاء جداول مصادقة API. راجع ' + TmpDir + '\faxtracker-api-auth.log');
+
+  // Create least-privilege API service DB account (no CREATE USER, no UPDATE ON mysql.*).
+  SqlFile := TmpDir + '\faxtracker-api-user.sql';
+  LogFile := TmpDir + '\faxtracker-api-user.log';
+  SaveText(SqlFile,
+    'CREATE USER IF NOT EXISTS ''fax_api''@''%'' IDENTIFIED BY ''' + AdminPwSql + ''';' + #13#10);
+  if not RunMysqlFile(MariaDir, Cnf, '', SqlFile, LogFile) then
+    FailInstall('تعذر إنشاء حساب fax_api في MariaDB. راجع ' + LogFile);
+
+  if not RunMysqlFile(MariaDir, Cnf, 'fax_tracker', AppDir + '\db\006_api_grants.sql',
+    TmpDir + '\faxtracker-api-grants.log') then
+    FailInstall('فشل تطبيق صلاحيات حساب fax_api. راجع ' + TmpDir + '\faxtracker-api-grants.log');
+
+  // 5. Firewall rule (API LAN port only; MariaDB 3306 stays bound to 127.0.0.1)
   Exec('cmd.exe', '/c netsh advfirewall firewall delete rule name="FaxTracker MariaDB (LAN)" >nul 2>&1',
     '', SW_HIDE, ewWaitUntilTerminated, RC);
+  Exec('cmd.exe', '/c netsh advfirewall firewall delete rule name="FaxTracker API (LAN)" >nul 2>&1',
+    '', SW_HIDE, ewWaitUntilTerminated, RC);
   FirewallOk := Exec('netsh.exe',
-    'advfirewall firewall add rule name="FaxTracker MariaDB (LAN)" dir=in action=allow protocol=TCP localport=3306 profile=domain,private remoteip=localsubnet',
+    'advfirewall firewall add rule name="FaxTracker API (LAN)" dir=in action=allow protocol=TCP localport=5080 profile=domain,private remoteip=localsubnet',
     '', SW_HIDE, ewWaitUntilTerminated, RC) and (RC = 0);
   if not FirewallOk then
-    LogLine('WARN: firewall rule could not be added.');
+    LogLine('WARN: firewall rule for API port 5080 could not be added.');
+
+  // Configure and register FaxTrackerApi Windows Service.
+  SaveText(AppDir + '\Api\appsettings.Production.json',
+    '{' + #13#10 +
+    '  "Urls": "http://0.0.0.0:5080",' + #13#10 +
+    '  "ConnectionStrings": {' + #13#10 +
+    '    "FaxTracker": "Server=127.0.0.1;Port=3306;Database=fax_tracker;User ID=fax_api;Password=' + EscapeJson(AdminPassword) + ';CharacterSet=utf8mb4;"' + #13#10 +
+    '  },' + #13#10 +
+    '  "ApiAuth": {' + #13#10 +
+    '    "BootstrapAdminUsername": "admin",' + #13#10 +
+    '    "BootstrapAdminPassword": "' + EscapeJson(AdminPassword) + '"' + #13#10 +
+    '  }' + #13#10 +
+    '}' + #13#10);
+  Exec('sc.exe', 'stop FaxTrackerApi', '', SW_HIDE, ewWaitUntilTerminated, RC);
+  Exec('sc.exe', 'delete FaxTrackerApi', '', SW_HIDE, ewWaitUntilTerminated, RC);
+  Exec('sc.exe',
+    'create FaxTrackerApi binPath= "\"' + AppDir + '\Api\FaxTracker.Api.exe\"" start= auto DisplayName= "FaxTracker API Service"',
+    '', SW_HIDE, ewWaitUntilTerminated, RC);
+  Exec('sc.exe', 'failure FaxTrackerApi reset= 86400 actions= restart/5000/restart/10000/restart/30000', '', SW_HIDE, ewWaitUntilTerminated, RC);
+  Exec('sc.exe', 'start FaxTrackerApi', '', SW_HIDE, ewWaitUntilTerminated, RC);
 
   // 6. Backup configuration
   DataDir := '';

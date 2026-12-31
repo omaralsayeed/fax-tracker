@@ -143,42 +143,58 @@ namespace FaxTracker.Core.Documents
 
         private static void CloseDoc(dynamic? doc)
         {
-            if (doc == null)
+            if (ReferenceEquals(doc, null))
                 return;
 
+            object? comDoc = doc;
             try
             {
-                doc.Close(SaveChanges: false);
+                ((dynamic)comDoc!).Close(SaveChanges: false);
             }
             catch
             {
-                // Best effort.
+                // Best effort when Word has already exited or disconnected.
             }
             finally
             {
-                if (Marshal.IsComObject(doc))
-                    Marshal.FinalReleaseComObject(doc);
+                try
+                {
+                    if (comDoc != null && Marshal.IsComObject(comDoc))
+                        Marshal.FinalReleaseComObject(comDoc);
+                }
+                catch
+                {
+                    // Never crash background STA thread during COM cleanup.
+                }
             }
         }
 
         private void QuitWord()
         {
-            if (_wordApp == null)
+            if (ReferenceEquals(_wordApp, null))
                 return;
 
+            object? comApp = _wordApp;
+            _wordApp = null;
             try
             {
-                _wordApp.Quit(SaveChanges: false);
+                ((dynamic)comApp!).Quit(SaveChanges: false);
             }
             catch
             {
-                // Best effort.
+                // Best effort when Word has already exited or disconnected.
             }
             finally
             {
-                if (Marshal.IsComObject(_wordApp))
-                    Marshal.FinalReleaseComObject(_wordApp);
-                _wordApp = null;
+                try
+                {
+                    if (comApp != null && Marshal.IsComObject(comApp))
+                        Marshal.FinalReleaseComObject(comApp);
+                }
+                catch
+                {
+                    // Never crash background STA thread during COM cleanup.
+                }
             }
         }
     }
