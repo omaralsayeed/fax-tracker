@@ -181,7 +181,10 @@ namespace FaxTracker.Core.Ui.Controls
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-            g.Clear(FaxTheme.ResolveOpaqueBackColor(Parent));
+            if (BackColor == Color.Transparent)
+                base.OnPaintBackground(e);
+            else
+                g.Clear(FaxTheme.ResolveOpaqueBackColor(Parent));
 
             var (_, back, border) = GetColors();
             var rect = new Rectangle(0, 0, Math.Max(1, Width - 1), Math.Max(1, Height - 1));
@@ -217,10 +220,10 @@ namespace FaxTracker.Core.Ui.Controls
 
         private (Color Fore, Color Back, Color Border) GetColors() => _kind switch
         {
-            UiBannerKind.Success => (FaxTheme.Success, FaxTheme.SuccessSoft, Color.FromArgb(167, 243, 208)),
-            UiBannerKind.Warning => (FaxTheme.Warning, FaxTheme.WarningSoft, Color.FromArgb(253, 230, 138)),
-            UiBannerKind.Danger => (FaxTheme.Danger, FaxTheme.DangerSoft, Color.FromArgb(254, 202, 202)),
-            _ => (FaxTheme.Info, FaxTheme.InfoSoft, Color.FromArgb(191, 219, 254))
+            UiBannerKind.Success => (FaxTheme.SuccessText, FaxTheme.SuccessSoft, FaxTheme.SuccessBorder),
+            UiBannerKind.Warning => (FaxTheme.WarningText, FaxTheme.WarningSoft, FaxTheme.WarningBorder),
+            UiBannerKind.Danger => (FaxTheme.DangerText, FaxTheme.DangerSoft, FaxTheme.DangerBorder),
+            _ => (FaxTheme.InfoText, FaxTheme.InfoSoft, FaxTheme.InfoBorder)
         };
     }
 }

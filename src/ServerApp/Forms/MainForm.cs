@@ -1,9 +1,9 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows.Forms;
-using FaxTracker.Core.Data;
+using FaxTracker.Core.Api;
 using FaxTracker.Core.Models;
 using FaxTracker.Core.Ui;
 using FaxTracker.Core.Ui.Controls;
@@ -27,6 +27,7 @@ namespace FaxTracker.ServerApp.Forms
         private FaxListView? _archivedFaxes;
         private FaxListView? _trashFaxes;
         private AuditLogView? _auditLog;
+        private Action? _layoutTopBar;
 
         public MainForm(ServerServices services)
         {
@@ -41,19 +42,19 @@ namespace FaxTracker.ServerApp.Forms
             var topBar = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 64,
+                Height = 92,
                 BackColor = FaxTheme.Surface
             };
             topBar.Paint += (_, e) =>
             {
-                using var pen = new Pen(FaxTheme.Border, 1f);
+                using var pen = new Pen(FaxTheme.BorderStrong, 1f);
                 e.Graphics.DrawLine(pen, 0, topBar.Height - 1, topBar.Width, topBar.Height - 1);
             };
 
-            _brandMark = new UiBrandMark { Size = new Size(38, 38) };
+            _brandMark = new UiBrandMark { Size = new Size(72, 72) };
             _logoBox = new PictureBox
             {
-                Size = new Size(38, 38),
+                Size = new Size(72, 72),
                 SizeMode = PictureBoxSizeMode.Zoom,
                 BackColor = Color.Transparent,
                 Visible = false
@@ -61,23 +62,34 @@ namespace FaxTracker.ServerApp.Forms
 
             var titleLabel = new Label
             {
-                AutoSize = false,
-                Font = FaxTheme.HeadingSm,
+                AutoSize = true,
+                Font = FaxTheme.MainWindowTitle,
                 ForeColor = FaxTheme.Foreground,
                 BackColor = Color.Transparent,
                 Text = "نظام متابعة الفاكسات",
-                TextAlign = ContentAlignment.MiddleRight,
+                TextAlign = ContentAlignment.MiddleLeft,
+                UseMnemonic = false
+            };
+
+            var subtitleDivider = new Label
+            {
+                AutoSize = true,
+                Font = FaxTheme.HeadingSm,
+                ForeColor = FaxTheme.BorderStrong,
+                BackColor = Color.Transparent,
+                Text = "|",
+                TextAlign = ContentAlignment.MiddleCenter,
                 UseMnemonic = false
             };
 
             var subtitleLabel = new Label
             {
-                AutoSize = false,
-                Font = FaxTheme.Caption,
+                AutoSize = true,
+                Font = FaxTheme.Body,
                 ForeColor = FaxTheme.MutedForeground,
                 BackColor = Color.Transparent,
                 Text = "المكتب الرئيسي  •  إدارة الفاكسات والإعدادات",
-                TextAlign = ContentAlignment.MiddleRight,
+                TextAlign = ContentAlignment.MiddleLeft,
                 UseMnemonic = false
             };
 
@@ -85,7 +97,7 @@ namespace FaxTracker.ServerApp.Forms
             {
                 Status = SemanticStatus.Connected,
                 Text = "متصل (admin)",
-                Height = 32,
+                Height = 34,
                 AccessibleName = "حالة الاتصال"
             };
 
@@ -93,43 +105,69 @@ namespace FaxTracker.ServerApp.Forms
             {
                 Text = "الإعدادات",
                 Variant = UiButtonVariant.Outline,
-                Width = 112,
-                Height = FaxTheme.CompactControlHeight
+                Height = FaxTheme.ControlHeight
             };
+            settingsBtn.FitWidth(124, 30);
             settingsBtn.Click += async (_, _) => await OpenSettingsAsync();
 
             topBar.Controls.Add(settingsBtn);
             topBar.Controls.Add(_statusBadge);
             topBar.Controls.Add(subtitleLabel);
+            topBar.Controls.Add(subtitleDivider);
             topBar.Controls.Add(titleLabel);
             topBar.Controls.Add(_logoBox);
             topBar.Controls.Add(_brandMark);
 
-            topBar.Resize += (_, _) =>
+            void LayoutTopBar()
             {
                 var right = topBar.ClientSize.Width - FaxTheme.Space4;
-                Control brandVisual = _logoBox.Visible ? (Control)_logoBox : _brandMark;
+                var h = topBar.ClientSize.Height;
 
-                _statusBadge.Location = new Point(FaxTheme.Space4, (topBar.Height - _statusBadge.Height) / 2);
-                settingsBtn.Location = new Point(_statusBadge.Right + FaxTheme.Space2, (topBar.Height - settingsBtn.Height) / 2);
+                _statusBadge.Location = new Point(FaxTheme.Space4, (h - _statusBadge.Height) / 2);
+                settingsBtn.Location = new Point(_statusBadge.Right + FaxTheme.Space3, (h - settingsBtn.Height) / 2);
 
-                brandVisual.Location = new Point(right - brandVisual.Width, (topBar.Height - brandVisual.Height) / 2);
-                var textRight = brandVisual.Left - 12;
-                var textLeft = Math.Max(settingsBtn.Right + 20, textRight - 560);
-                var textWidth = Math.Max(80, textRight - textLeft);
-                titleLabel.SetBounds(textLeft, 12, textWidth, 24);
-                subtitleLabel.SetBounds(textLeft, 34, textWidth, 18);
-            };
-            _statusBadge.SizeChanged += (_, _) => topBar.PerformLayout();
+                var logoLocation = new Point(right - _logoBox.Width, (h - _logoBox.Height) / 2);
+                _logoBox.Location = logoLocation;
+                _brandMark.Location = logoLocation;
+
+                var brandVisual = _logoBox.Visible ? (Control)_logoBox : _brandMark;
+                var textRight = brandVisual.Left - 14;
+                var minLeft = settingsBtn.Right + 16;
+
+                var titleSize = TextRenderer.MeasureText(titleLabel.Text, titleLabel.Font, Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.RightToLeft);
+                var dividerSize = TextRenderer.MeasureText(subtitleDivider.Text, subtitleDivider.Font, Size.Empty, TextFormatFlags.SingleLine);
+                var subSize = TextRenderer.MeasureText(subtitleLabel.Text, subtitleLabel.Font, Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.RightToLeft);
+
+                var oneLineWidth = titleSize.Width + 10 + dividerSize.Width + 10 + subSize.Width;
+                if (textRight - minLeft >= oneLineWidth)
+                {
+                    subtitleDivider.Visible = true;
+                    titleLabel.Location = new Point(textRight - titleSize.Width, (h - titleLabel.Height) / 2);
+                    subtitleDivider.Location = new Point(titleLabel.Left - 10 - dividerSize.Width, (h - subtitleDivider.Height) / 2);
+                    subtitleLabel.Location = new Point(subtitleDivider.Left - 10 - subSize.Width, (h - subtitleLabel.Height) / 2 + 1);
+                }
+                else
+                {
+                    // Narrow fallback: stack both cleanly hugging the logo edge.
+                    subtitleDivider.Visible = false;
+                    var blockTop = Math.Max(8, (h - (titleLabel.Height + subtitleLabel.Height + 2)) / 2);
+                    titleLabel.Location = new Point(Math.Max(minLeft, textRight - titleSize.Width), blockTop);
+                    subtitleLabel.Location = new Point(Math.Max(minLeft, textRight - subSize.Width), blockTop + titleLabel.Height + 2);
+                }
+            }
+
+            topBar.Resize += (_, _) => LayoutTopBar();
+            _statusBadge.SizeChanged += (_, _) => LayoutTopBar();
+            _layoutTopBar = LayoutTopBar;
 
             _navRail = new UiNavRail();
             _navRail.SetItems(new[]
             {
-                new UiNavItem("faxes", "الفاكسات", "\uE749"),
-                new UiNavItem("presentations", "العروض الشخصية", "\uE823"),
-                new UiNavItem("archive", "الأرشيف", "\uE8B7"),
-                new UiNavItem("trash", "سلة المحذوفات", "\uE74D"),
-                new UiNavItem("audit", "سجل التدقيق", "\uE7C3")
+                new UiNavItem("faxes", "الفاكسات", UiIcons.Fax),
+                new UiNavItem("presentations", "العروض الشخصية", UiIcons.Users),
+                new UiNavItem("archive", "الأرشيف", UiIcons.BoxArchive),
+                new UiNavItem("trash", "سلة المحذوفات", UiIcons.TrashCan),
+                new UiNavItem("audit", "سجل التدقيق", UiIcons.ChartColumn)
             }, "faxes");
             _navRail.SelectedChanged += async (_, key) => await NavigateAsync(key);
 
@@ -171,18 +209,30 @@ namespace FaxTracker.ServerApp.Forms
         {
             try
             {
-                var bytes = await _services.Settings.GetAsync(SettingsRepository.LogoKey);
+                var bytes = await _services.Settings.GetAsync(FaxTrackerApiClient.LogoKey);
                 if (bytes != null && bytes.Length > 0)
                 {
                     using var ms = new MemoryStream(bytes);
                     _logoBox.Image?.Dispose();
                     _logoBox.Image = Image.FromStream(ms);
                     _logoBox.Visible = true;
+                    _brandMark.Visible = false;
+                }
+                else
+                {
+                    _logoBox.Visible = false;
+                    _brandMark.Visible = true;
                 }
             }
             catch
             {
                 // Logo is optional.
+                _logoBox.Visible = false;
+                _brandMark.Visible = true;
+            }
+            finally
+            {
+                _layoutTopBar?.Invoke();
             }
         }
 

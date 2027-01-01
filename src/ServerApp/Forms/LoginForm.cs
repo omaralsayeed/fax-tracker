@@ -6,7 +6,6 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using FaxTracker.Contracts;
 using FaxTracker.Core.Api;
-using FaxTracker.Core.Models;
 using FaxTracker.Core.Ui;
 using FaxTracker.Core.Ui.Controls;
 using FaxTracker.Core.Ui.Theme;
@@ -15,26 +14,31 @@ namespace FaxTracker.ServerApp.Forms
 {
     internal sealed class LoginForm : FaxForm
     {
-        private const int CardWidth = 468;
-        private const int CardPaddingX = 34;
+        private const int CardWidth = 460;
+        private const int CardPaddingX = 42;
+        private const string BackgroundResourceName = "FaxTracker.ServerApp.Assets.login-background.jpg";
+        private const int BackgroundMaxWidth = 1920;
 
-        private readonly UiInput _hostInput;
+        private static readonly Lazy<Image?> LoginBackgroundImage = new Lazy<Image?>(LoadLoginBackgroundImage);
+
         private readonly UiInput _usernameInput;
         private readonly UiInput _passwordInput;
         private readonly UiBanner _banner;
         private readonly UiButton _loginButton;
         private readonly UiButton _cancelButton;
-        private readonly UiCard _card;
+        private readonly UiButton _settingsButton;
+        private readonly ToolTip _settingsTip;
+        private readonly UiGlassCard _card;
         private readonly ServerConnectionSettings _config;
 
         private readonly UiBrandMark _brandMark;
         private readonly Label _title;
         private readonly Label _subtitle;
-        private readonly UiField _hostField;
         private readonly UiField _userField;
         private readonly UiField _passwordField;
         private readonly Panel _actions;
         private readonly Label _footerHint;
+        private readonly Label _serverLabel;
         private bool _layingOut;
 
         public LoginForm()
@@ -44,21 +48,25 @@ namespace FaxTracker.ServerApp.Forms
             ClientSize = new Size(1060, 740);
             StartPosition = FormStartPosition.CenterScreen;
             Padding = new Padding(0);
+            AutoScroll = true;
 
             _config = ServerConnectionSettings.Load();
 
-            _card = new UiCard
+            _card = new UiGlassCard
             {
                 Size = new Size(CardWidth, 500),
-                Padding = new Padding(0)
+                Padding = new Padding(0),
+                CornerRadius = 28,
+                BackdropRenderer = PaintCardBackdrop
             };
 
-            _brandMark = new UiBrandMark { Size = new Size(56, 56) };
+            _brandMark = new UiBrandMark { Size = new Size(64, 64) };
 
             _title = new Label
             {
                 Font = FaxTheme.HeadingLg,
                 ForeColor = FaxTheme.Foreground,
+                BackColor = Color.Transparent,
                 Text = "نظام متابعة الفاكسات",
                 TextAlign = ContentAlignment.MiddleCenter,
                 UseMnemonic = false
@@ -68,6 +76,7 @@ namespace FaxTracker.ServerApp.Forms
             {
                 Font = FaxTheme.Body,
                 ForeColor = FaxTheme.MutedForeground,
+                BackColor = Color.Transparent,
                 Text = "نسخة المكتب الرئيسي — الدخول بحساب المسؤول",
                 TextAlign = ContentAlignment.MiddleCenter,
                 UseMnemonic = false
@@ -75,16 +84,14 @@ namespace FaxTracker.ServerApp.Forms
 
             _banner = new UiBanner { Dock = DockStyle.None };
 
-            _hostInput = new UiInput { Text = _config.DisplayHost, AccessibleName = "عنوان خادم API" };
-            _hostField = new UiField("عنوان الخادم (IP أو IP:منفذ)", _hostInput);
-
-            _usernameInput = new UiInput { Text = "admin", AccessibleName = "اسم المستخدم" };
+            _usernameInput = new UiInput { Text = "admin", AccessibleName = "اسم المستخدم", MaxLength = 128, BackColor = Color.Transparent };
             _userField = new UiField("اسم المستخدم", _usernameInput);
 
             _passwordInput = new UiInput
             {
                 UseSystemPasswordChar = true,
-                AccessibleName = "كلمة المرور"
+                AccessibleName = "كلمة المرور",
+                BackColor = Color.Transparent
             };
             _passwordInput.KeyDown += async (_, e) =>
             {
@@ -110,7 +117,7 @@ namespace FaxTracker.ServerApp.Forms
                 Text = "دخول",
                 LoadingText = "جارٍ التحقق...",
                 Variant = UiButtonVariant.Primary,
-                Width = 120,
+                Width = 150,
                 Margin = new Padding(0, 0, 8, 0)
             };
             _loginButton.Click += async (_, _) => await TryLoginAsync();
@@ -120,7 +127,7 @@ namespace FaxTracker.ServerApp.Forms
                 Text = "إغلاق",
                 Variant = UiButtonVariant.Outline,
                 DialogResult = DialogResult.Cancel,
-                Width = 96,
+                Width = 110,
                 Margin = new Padding(0)
             };
             _cancelButton.Click += (_, _) => Close();
@@ -132,10 +139,34 @@ namespace FaxTracker.ServerApp.Forms
             {
                 Font = FaxTheme.Caption,
                 ForeColor = FaxTheme.MutedForeground,
+                BackColor = Color.Transparent,
                 Text = "يتصل هذا التطبيق بخدمة FaxTracker API عبر الشبكة المحلية.",
                 TextAlign = ContentAlignment.MiddleCenter,
                 UseMnemonic = false
             };
+
+            _serverLabel = new Label
+            {
+                Font = FaxTheme.CaptionBold,
+                ForeColor = FaxTheme.MutedForeground,
+                BackColor = Color.Transparent,
+                TextAlign = ContentAlignment.MiddleCenter,
+                UseMnemonic = false
+            };
+
+            // Settings button: icon only, at the top-left corner of the login window.
+            _settingsButton = new UiButton
+            {
+                IconGlyph = UiIcons.Gear,
+                Size = new Size(44, 44),
+                Variant = UiButtonVariant.IconPlain,
+                BackColor = Color.Transparent,
+                AccessibleName = "إعدادات الاتصال",
+                TabStop = true
+            };
+            _settingsButton.Click += (_, _) => OpenConnectionSettings();
+            _settingsTip = new ToolTip();
+            _settingsTip.SetToolTip(_settingsButton, "إعدادات الاتصال (IP)");
 
             AcceptButton = _loginButton;
             CancelButton = _cancelButton;
@@ -144,37 +175,135 @@ namespace FaxTracker.ServerApp.Forms
             _card.Controls.Add(_title);
             _card.Controls.Add(_subtitle);
             _card.Controls.Add(_banner);
-            _card.Controls.Add(_hostField);
             _card.Controls.Add(_userField);
             _card.Controls.Add(_passwordField);
             _card.Controls.Add(_actions);
             _card.Controls.Add(_footerHint);
+            _card.Controls.Add(_serverLabel);
+            Controls.Add(_settingsButton);
             Controls.Add(_card);
 
-            _hostField.SizeChanged += (_, _) => LayoutCard();
             _userField.SizeChanged += (_, _) => LayoutCard();
             _passwordField.SizeChanged += (_, _) => LayoutCard();
+            _actions.SizeChanged += (_, _) => LayoutCard();
             _banner.SizeChanged += (_, _) => LayoutCard();
 
             Resize += (_, _) => CenterCard();
             Shown += (_, _) =>
             {
+                UpdateServerLabel();
                 LayoutCard();
                 CenterCard();
                 _passwordInput.FocusInput();
             };
 
+            UpdateServerLabel();
             LayoutCard();
             CenterCard();
         }
 
         public ServerServices? AuthenticatedServices { get; private set; }
 
+        private void UpdateServerLabel()
+        {
+            _serverLabel.Text = $"عنوان الخادم الحالي: {_config.DisplayHost}";
+        }
+
+        private void OpenConnectionSettings()
+        {
+            using var dialog = new ConnectionSettingsDialog(_config.DisplayHost);
+            if (dialog.ShowDialog(this) != DialogResult.OK)
+                return;
+
+            _config.ApplyHostInput(dialog.HostText);
+            _config.Save();
+            UpdateServerLabel();
+            _banner.Clear();
+            LayoutCard();
+        }
+
+        private static Image? LoadLoginBackgroundImage()
+        {
+            try
+            {
+                using var stream = typeof(LoginForm).Assembly.GetManifestResourceStream(BackgroundResourceName);
+                if (stream != null)
+                {
+                    using var source = Image.FromStream(stream);
+                    return Downscale(source);
+                }
+            }
+            catch
+            {
+                // Fall through to the file-based background.
+            }
+
+            try
+            {
+                var path = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "FaxTracker",
+                    "login-background.jpg");
+                if (File.Exists(path))
+                {
+                    using var source = Image.FromFile(path);
+                    return Downscale(source);
+                }
+            }
+            catch
+            {
+                // No background available; the theme gradient is used instead.
+            }
+
+            return null;
+        }
+
+        private static Image Downscale(Image source)
+        {
+            if (source.Width <= BackgroundMaxWidth)
+                return new Bitmap(source);
+
+            var ratio = (double)BackgroundMaxWidth / source.Width;
+            var width = BackgroundMaxWidth;
+            var height = Math.Max(1, (int)Math.Round(source.Height * ratio));
+            var result = new Bitmap(width, height);
+            using (var g = Graphics.FromImage(result))
+            {
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                g.SmoothingMode = SmoothingMode.HighQuality;
+                g.DrawImage(source, 0, 0, width, height);
+            }
+            return result;
+        }
+
         protected override void OnPaintBackground(PaintEventArgs e)
         {
             var g = e.Graphics;
-            using (var brush = FaxTheme.CreateBrandGradient(ClientRectangle))
-                g.FillRectangle(brush, ClientRectangle);
+            var rect = ClientRectangle;
+            if (rect.Width <= 0 || rect.Height <= 0)
+                return;
+
+            var background = LoginBackgroundImage.Value;
+            if (background != null)
+            {
+                // Cover the whole window with the picture, keeping its aspect ratio.
+                // The RTL form mirrors the drawing, so the picture shows mirrored.
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                var scale = Math.Max((double)rect.Width / background.Width, (double)rect.Height / background.Height);
+                var width = Math.Max(rect.Width, (int)Math.Ceiling(background.Width * scale));
+                var height = Math.Max(rect.Height, (int)Math.Ceiling(background.Height * scale));
+                g.DrawImage(background, (rect.Width - width) / 2, (rect.Height - height) / 2, width, height);
+
+                // Soft dark layer so the login card stays readable over the picture.
+                using var scrim = new SolidBrush(Color.FromArgb(96, 24, 16, 10));
+                g.FillRectangle(scrim, rect);
+                return;
+            }
+
+            using var brush = FaxTheme.CreateBrandGradient(rect);
+            g.FillRectangle(brush, rect);
 
             g.SmoothingMode = SmoothingMode.AntiAlias;
             using var soft = new SolidBrush(Color.FromArgb(18, 255, 255, 255));
@@ -182,6 +311,42 @@ namespace FaxTracker.ServerApp.Forms
             g.FillEllipse(soft, ClientSize.Width - (int)(size * 0.42), -(int)(size * 0.22), (int)(size * 0.72), (int)(size * 0.72));
             g.FillEllipse(soft, -(int)(size * 0.28), ClientSize.Height - (int)(size * 0.42), (int)(size * 0.68), (int)(size * 0.68));
             g.SmoothingMode = SmoothingMode.Default;
+        }
+
+        /// <summary>
+        /// Paints the part of the window backdrop that sits behind the card. The card is a normal
+        /// (non-mirrored) child window, so the picture is flipped here to line up with the mirrored
+        /// background painted by the form.
+        /// </summary>
+        private void PaintCardBackdrop(Graphics g, Rectangle cardBoundsOnForm)
+        {
+            var rect = ClientRectangle;
+            if (rect.Width <= 0 || rect.Height <= 0)
+                return;
+
+            var state = g.Save();
+            g.TranslateTransform(-cardBoundsOnForm.X, -cardBoundsOnForm.Y);
+
+            var background = LoginBackgroundImage.Value;
+            if (background != null)
+            {
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                var scale = Math.Max((double)rect.Width / background.Width, (double)rect.Height / background.Height);
+                var width = Math.Max(rect.Width, (int)Math.Ceiling(background.Width * scale));
+                var height = Math.Max(rect.Height, (int)Math.Ceiling(background.Height * scale));
+                g.DrawImage(background, (rect.Width - width) / 2, (rect.Height - height) / 2, width, height);
+            }
+            else
+            {
+                using var brush = FaxTheme.CreateBrandGradient(rect);
+                g.FillRectangle(brush, rect);
+            }
+
+            using (var scrim = new SolidBrush(Color.FromArgb(96, 24, 16, 10)))
+                g.FillRectangle(scrim, rect);
+
+            g.Restore(state);
         }
 
         private void LayoutCard()
@@ -194,39 +359,45 @@ namespace FaxTracker.ServerApp.Forms
             {
                 var contentWidth = CardWidth - CardPaddingX * 2;
                 var x = CardPaddingX;
-                var y = 30;
+                var y = 34;
 
                 _brandMark.SetBounds((CardWidth - _brandMark.Width) / 2, y, _brandMark.Width, _brandMark.Height);
                 y += _brandMark.Height + 14;
 
-                _title.SetBounds(x, y, contentWidth, 38);
-                y += 38;
+                _title.SetBounds(x, y, contentWidth, 40);
+                y += 40;
 
                 _subtitle.SetBounds(x, y, contentWidth, 24);
-                y += 24 + 18;
+                y += 24 + 22;
 
                 if (_banner.Visible)
                 {
-                    _banner.SetBounds(x, y, contentWidth, Math.Max(44, _banner.Height));
-                    y += _banner.Height + 12;
+                    _banner.Width = contentWidth;
+                    var bannerHeight = _banner.Height;
+                    _banner.SetBounds(x, y, contentWidth, bannerHeight);
+                    y += bannerHeight + 12;
                 }
-
-                _hostField.SetBounds(x, y, contentWidth, _hostField.Height);
-                y += _hostField.Height + 8;
+                else
+                {
+                    _banner.SetBounds(x, y, contentWidth, 44);
+                }
 
                 _userField.SetBounds(x, y, contentWidth, _userField.Height);
                 y += _userField.Height + 8;
 
                 _passwordField.SetBounds(x, y, contentWidth, _passwordField.Height);
-                y += _passwordField.Height + 6;
+                y += _passwordField.Height + 14;
 
                 _actions.SetBounds(x, y, contentWidth, 46);
                 y += 46 + 8;
 
                 _footerHint.SetBounds(x, y, contentWidth, 34);
-                y += 34 + 24;
+                y += 34;
 
-                var targetHeight = Math.Max(400, y);
+                _serverLabel.SetBounds(x, y, contentWidth, 20);
+                y += 20 + 30;
+
+                var targetHeight = Math.Max(420, y);
                 if (_card.Height != targetHeight || _card.Width != CardWidth)
                     _card.Size = new Size(CardWidth, targetHeight);
 
@@ -243,9 +414,18 @@ namespace FaxTracker.ServerApp.Forms
             if (_card == null)
                 return;
 
+            var margin = Math.Max(28, Math.Min(110, ClientSize.Width / 14));
+            AutoScrollMinSize = new Size(CardWidth + margin + 32, _card.Height + 32);
+
+            // The form is mirrored (RTL layout): a small X value places the card on the visual right side.
             _card.Location = new Point(
-                Math.Max(16, (ClientSize.Width - _card.Width) / 2),
+                margin,
                 Math.Max(16, (ClientSize.Height - _card.Height) / 2));
+
+            // The form is mirrored (RTL layout), so a large X value places the button on the visual left side.
+            _settingsButton.Location = new Point(
+                Math.Max(16, ClientSize.Width - _settingsButton.Width - 16),
+                16);
         }
 
         private async Task TryLoginAsync()
@@ -271,10 +451,9 @@ namespace FaxTracker.ServerApp.Forms
                 return;
             }
 
-            _config.ApplyHostInput(_hostInput.Text);
-
             _loginButton.IsLoading = true;
             _cancelButton.Enabled = false;
+            _settingsButton.Enabled = false;
 
             FaxTrackerApiClient? api = null;
             try
@@ -322,6 +501,7 @@ namespace FaxTracker.ServerApp.Forms
                 {
                     _loginButton.IsLoading = false;
                     _cancelButton.Enabled = true;
+                    _settingsButton.Enabled = true;
                 }
             }
         }

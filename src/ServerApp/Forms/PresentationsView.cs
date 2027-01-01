@@ -4,8 +4,7 @@ using System.Drawing;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Forms;
-using Dapper;
-using FaxTracker.Core.Data;
+using FaxTracker.Core.Api;
 using FaxTracker.Core.Models;
 using FaxTracker.Core.Services;
 using FaxTracker.Core.Ui;
@@ -76,20 +75,20 @@ namespace FaxTracker.ServerApp.Forms
                 Text = "تحديث",
                 LoadingText = "جارٍ التحديث...",
                 Variant = UiButtonVariant.Outline,
-                Width = 112,
                 Height = FaxTheme.CompactControlHeight,
                 Margin = new Padding(0, 2, FaxTheme.Space3, 0)
             };
+            _refreshBtn.FitWidth(116, 28);
             _refreshBtn.Click += async (_, _) => await LoadAsync();
 
             _markBtn = new UiButton
             {
                 Text = "تسجيل تم العرض",
                 Variant = UiButtonVariant.Primary,
-                Width = 132,
                 Height = FaxTheme.CompactControlHeight,
                 Margin = new Padding(0, 2, 0, 0)
             };
+            _markBtn.FitWidth(162, 28);
             _markBtn.Click += async (_, _) => await MarkSelectedPresentedAsync();
 
             toolbar.Controls.Add(_tabs);
@@ -237,7 +236,7 @@ namespace FaxTracker.ServerApp.Forms
                             string.Empty);
                     }
 
-                    _pagination.UpdateState(_page, pageData.TotalCount, FaxRepository.PageSize);
+                    _pagination.UpdateState(_page, pageData.TotalCount, FaxTrackerApiClient.PageSize);
                     _grid.Visible = _visibleRows.Count > 0;
                     _emptyState.Visible = _visibleRows.Count == 0;
                     UpdateCountdowns();

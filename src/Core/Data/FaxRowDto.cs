@@ -20,6 +20,7 @@ namespace FaxTracker.Core.Data
         public DateTime? ScheduledAt { get; set; }
         public DateTime? PresentedAt { get; set; }
         public DateTime CreatedAt { get; set; }
+        public string? ReceiverNames { get; set; }
 
         public FaxRow ToModel() => new FaxRow(
             Id,
@@ -32,6 +33,7 @@ namespace FaxTracker.Core.Data
             RecipientCount,
             ScheduledAt,
             PresentedAt,
-            CreatedAt);
+            CreatedAt,
+            ReceiverNames ?? string.Empty);
     }
 }

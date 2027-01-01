@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using FaxTracker.Core.Documents;
@@ -22,7 +23,8 @@ namespace FaxTracker.ServerApp.Forms
         private readonly List<Label> _infoLabels = new List<Label>();
         private RowStyle? _infoRow;
         private readonly Label _attachmentsTitle;
-        private readonly UiListBox _attachmentsList;
+        private readonly Panel _attachmentsPanel;
+        private readonly List<AttachmentRowControl> _attachmentRows = new List<AttachmentRowControl>();
         private FaxDetails? _details;
         private bool _layingOutInfo;
 
@@ -169,10 +171,16 @@ namespace FaxTracker.ServerApp.Forms
             attBar.Controls.Add(downloadOneBtn);
             attBar.Controls.Add(downloadAllBtn);
 
-            _attachmentsList = new UiListBox { Dock = DockStyle.Fill, Margin = new Padding(0) };
-            _attachmentsList.DoubleClick += (_, _) => PreviewSelected();
+            _attachmentsPanel = new Panel
+            {
+                Dock = DockStyle.Fill,
+                AutoScroll = true,
+                BackColor = Color.Transparent,
+                Margin = new Padding(0)
+            };
+            _attachmentsPanel.Resize += (_, _) => LayoutAttachmentRows();
 
-            attCard.Controls.Add(_attachmentsList);
+            attCard.Controls.Add(_attachmentsPanel);
             attCard.Controls.Add(attBar);
             attCard.Controls.Add(_attachmentsTitle);
 
@@ -302,9 +310,7 @@ namespace FaxTracker.ServerApp.Forms
                 SetInfoLines(FaxInfoLines.Build(_details));
 
                 _attachmentsTitle.Text = $"المرفقات ({_details.Attachments.Count})";
-                _attachmentsList.Items.Clear();
-                foreach (var a in _details.Attachments)
-                    _attachmentsList.Items.Add($"{a.FileName}  —  {Math.Max(1, a.Size / 1024)} KB");
+                RebuildAttachmentRows();
             });
         }
 
@@ -318,35 +324,118 @@ namespace FaxTracker.ServerApp.Forms
             }
         }
 
-        private void PreviewSelected()
+        private void RebuildAttachmentRows()
         {
-            if (_details == null || _attachmentsList.SelectedIndex < 0 || _attachmentsList.SelectedIndex >= _details.Attachments.Count)
+            _attachmentsPanel.SuspendLayout();
+            foreach (var old in _attachmentRows)
+            {
+                _attachmentsPanel.Controls.Remove(old);
+                old.Dispose();
+            }
+            _attachmentRows.Clear();
+
+            if (_details != null)
+            {
+                foreach (var att in _details.Attachments)
+                {
+                    var item = att;
+                    var row = new AttachmentRowControl(att, () => PreviewAttachment(item));
+                    _attachmentRows.Add(row);
+                    _attachmentsPanel.Controls.Add(row);
+                }
+            }
+
+            _attachmentsPanel.ResumeLayout();
+            LayoutAttachmentRows();
+        }
+
+        private void LayoutAttachmentRows()
+        {
+            if (_attachmentsPanel == null)
                 return;
 
-            var att = _details.Attachments[_attachmentsList.SelectedIndex];
+            var scroll = _attachmentRows.Count * (AttachmentRowControl.RowHeight + 2) > _attachmentsPanel.ClientSize.Height;
+            var rowWidth = Math.Max(200, _attachmentsPanel.ClientSize.Width - (scroll ? SystemInformation.VerticalScrollBarWidth + 2 : 0));
+            var y = 0;
+            foreach (var row in _attachmentRows)
+            {
+                row.SetBounds(0, y, rowWidth, AttachmentRowControl.RowHeight);
+                y += AttachmentRowControl.RowHeight + 2;
+            }
+            _attachmentsPanel.AutoScrollMinSize = new Size(0, y);
+        }
+
+        private List<AttachmentInfo> GetCheckedAttachments()
+        {
+            return _attachmentRows
+                .Where(r => r.Checked)
+                .Select(r => r.Attachment)
+                .ToList();
+        }
+
+        private void PreviewAttachment(AttachmentInfo att)
+        {
             AttachmentViewer.Show(this, att, _services.Attachments.CopyToAsync);
+        }
+
+        private void PreviewSelected()
+        {
+            var checkedItems = GetCheckedAttachments();
+            if (checkedItems.Count == 0)
+            {
+                UiToast.ShowToast(this, "اختر مرفقاً أولاً.");
+                return;
+            }
+
+            PreviewAttachment(checkedItems[0]);
         }
 
         private async Task DownloadSelectedAsync()
         {
-            if (_details == null || _attachmentsList.SelectedIndex < 0 || _attachmentsList.SelectedIndex >= _details.Attachments.Count)
+            var selected = GetCheckedAttachments();
+            if (selected.Count == 0)
+            {
+                UiToast.ShowToast(this, "اختر مرفقاً أولاً.");
                 return;
+            }
 
-            var att = _details.Attachments[_attachmentsList.SelectedIndex];
-            using var dlg = new SaveFileDialog { FileName = att.FileName, Title = "حفظ المرفق" };
-            if (dlg.ShowDialog(this) != DialogResult.OK)
+            if (selected.Count == 1)
+            {
+                var att = selected[0];
+                using var dlg = new SaveFileDialog { FileName = att.FileName, Title = "حفظ المرفق" };
+                if (dlg.ShowDialog(this) != DialogResult.OK)
+                    return;
+
+                await AsyncRunner.RunAsync(this, async ct =>
+                {
+                    using (var fs = File.Create(dlg.FileName))
+                    {
+                        await _services.Attachments.CopyToAsync(att.Id, fs, ct);
+                    }
+
+                    await _services.Api.LogFaxActionAsync(_faxId, AuditAction.Download, new { attachment_id = att.Id, file_name = att.FileName }, ct);
+
+                    UiToast.ShowToast(this, "تم حفظ المرفق بنجاح.");
+                });
+                return;
+            }
+
+            using var folder = new FolderBrowserDialog { Description = "اختر مجلد حفظ المرفقات المحددة" };
+            if (folder.ShowDialog(this) != DialogResult.OK)
                 return;
 
             await AsyncRunner.RunAsync(this, async ct =>
             {
-                using (var fs = File.Create(dlg.FileName))
+                foreach (var att in selected)
                 {
+                    var target = Path.Combine(folder.SelectedPath, att.FileName);
+                    using var fs = File.Create(target);
                     await _services.Attachments.CopyToAsync(att.Id, fs, ct);
                 }
 
-                await _services.Api.LogFaxActionAsync(_faxId, AuditAction.Download, new { attachment_id = att.Id, file_name = att.FileName }, ct);
+                await _services.Api.LogFaxActionAsync(_faxId, AuditAction.Download, new { attachment_ids = selected.Select(a => a.Id).ToArray() }, ct);
 
-                UiToast.ShowToast(this, "تم حفظ المرفق بنجاح.");
+                UiToast.ShowToast(this, $"تم تنزيل {selected.Count} مرفق.");
             });
         }
 
@@ -422,6 +511,46 @@ namespace FaxTracker.ServerApp.Forms
 
             if (ok)
                 UiToast.ShowToast(this, "تم تصدير الفاكس بنجاح.");
+        }
+
+        private sealed class AttachmentRowControl : Panel
+        {
+            public const int RowHeight = 42;
+            private readonly UiBoldCheckBox _check;
+
+            public AttachmentRowControl(AttachmentInfo attachment, Action onPreview)
+            {
+                Attachment = attachment;
+                Margin = new Padding(0);
+                BackColor = Color.Transparent;
+
+                _check = new UiBoldCheckBox
+                {
+                    Text = $"{attachment.FileName}  —  {Math.Max(1, attachment.Size / 1024)} KB",
+                    AccessibleName = $"المرفق — {attachment.FileName}"
+                };
+                _check.DoubleClick += (_, _) => onPreview?.Invoke();
+                Controls.Add(_check);
+                Height = RowHeight;
+            }
+
+            public AttachmentInfo Attachment { get; }
+            public bool Checked => _check.Checked;
+
+            protected override void OnLayout(LayoutEventArgs levent)
+            {
+                base.OnLayout(levent);
+                if (_check == null) return;
+                var y = Math.Max(0, (RowHeight - FaxTheme.ControlHeight) / 2);
+                _check.SetBounds(0, y, Math.Max(180, ClientSize.Width), FaxTheme.ControlHeight);
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                base.OnPaint(e);
+                using var pen = new Pen(FaxTheme.Border, 1f);
+                e.Graphics.DrawLine(pen, 0, Height - 1, ClientSize.Width, Height - 1);
+            }
         }
     }
 }

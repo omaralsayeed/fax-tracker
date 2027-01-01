@@ -1,4 +1,5 @@
-﻿using System.Drawing;
+﻿using System;
+using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 using FaxTracker.Core.Ui.Theme;
@@ -14,7 +15,8 @@ namespace FaxTracker.Core.Ui.Controls
                 ControlStyles.AllPaintingInWmPaint |
                 ControlStyles.OptimizedDoubleBuffer |
                 ControlStyles.ResizeRedraw |
-                ControlStyles.UserPaint,
+                ControlStyles.UserPaint |
+                ControlStyles.SupportsTransparentBackColor,
                 true);
             Size = new Size(44, 44);
             TabStop = false;
@@ -25,22 +27,22 @@ namespace FaxTracker.Core.Ui.Controls
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-            g.Clear(FaxTheme.ResolveOpaqueBackColor(Parent));
+            if (BackColor == Color.Transparent)
+                base.OnPaintBackground(e);
+            else
+                g.Clear(FaxTheme.ResolveOpaqueBackColor(Parent));
 
-            var rect = new Rectangle(0, 0, Width - 1, Height - 1);
-            using var path = FaxTheme.CreateRoundedRect(rect, 11);
-            using var brush = new LinearGradientBrush(rect, FaxTheme.Primary, FaxTheme.BrandGradientEnd, 135f);
+            var rect = new Rectangle(1, 1, Math.Max(1, Width - 3), Math.Max(1, Height - 3));
+            var radius = Math.Max(8, Math.Min(18, Math.Min(Width, Height) / 4));
+            using var path = FaxTheme.CreateRoundedRect(rect, radius);
+            using var brush = new LinearGradientBrush(rect, FaxTheme.Primary, FaxTheme.PrimaryHover, 135f);
             g.FillPath(brush, path);
 
-            TextRenderer.DrawText(
-                g,
-                "\uE749",
-                FaxTheme.IconFontLg,
-                rect,
-                Color.White,
-                TextFormatFlags.HorizontalCenter |
-                TextFormatFlags.VerticalCenter |
-                TextFormatFlags.NoPrefix);
+            using var subtleBorder = new Pen(Color.FromArgb(40, 255, 255, 255), 1f);
+            g.DrawPath(subtleBorder, path);
+
+            var iconSize = Math.Max(14f, Math.Min(34f, Math.Min(Width, Height) * 0.40f));
+            UiIcons.DrawGlyph(g, UiIcons.Fax, iconSize, rect, Color.White);
         }
     }
 }

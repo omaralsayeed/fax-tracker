@@ -156,6 +156,26 @@ namespace FaxTracker.Core.Data
             return rows.ToList();
         }
 
+        public async Task<Dictionary<int, int>> GetActiveCountsByBranchAsync(CancellationToken cancellationToken = default)
+        {
+            using var conn = await _db.OpenAsync(cancellationToken).ConfigureAwait(false);
+            var rows = await conn.QueryAsync<BranchSoldierCountRow>(
+                new CommandDefinition(
+                    @"SELECT branch_id AS BranchId, COUNT(*) AS SoldierCount
+                      FROM soldiers
+                      WHERE is_discharged = 0
+                      GROUP BY branch_id;",
+                    cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+            return rows.ToDictionary(r => r.BranchId, r => (int)r.SoldierCount);
+        }
+
+        private sealed class BranchSoldierCountRow
+        {
+            public int BranchId { get; set; }
+            public long SoldierCount { get; set; }
+        }
+
         public async Task<int> DischargeDueAsync(CancellationToken cancellationToken = default)
         {
             using var conn = await _db.OpenAsync(cancellationToken).ConfigureAwait(false);

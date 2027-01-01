@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
@@ -36,6 +36,9 @@ namespace FaxTracker.ClientApp.Forms
         private bool _pingInProgress;
         private bool _allowExit;
         private bool _trayHintShown;
+        private Action? _layoutTopBar;
+
+        public bool LogoutRequested { get; private set; }
 
         public MainForm(ClientServices services, bool startHidden = false)
         {
@@ -51,19 +54,19 @@ namespace FaxTracker.ClientApp.Forms
             var topBar = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 64,
+                Height = 92,
                 BackColor = FaxTheme.Surface
             };
             topBar.Paint += (_, e) =>
             {
-                using var pen = new Pen(FaxTheme.Border, 1f);
+                using var pen = new Pen(FaxTheme.BorderStrong, 1f);
                 e.Graphics.DrawLine(pen, 0, topBar.Height - 1, topBar.Width, topBar.Height - 1);
             };
 
-            _brandMark = new UiBrandMark { Size = new Size(38, 38) };
+            _brandMark = new UiBrandMark { Size = new Size(72, 72) };
             _logoBox = new PictureBox
             {
-                Size = new Size(38, 38),
+                Size = new Size(72, 72),
                 SizeMode = PictureBoxSizeMode.Zoom,
                 BackColor = Color.Transparent,
                 Visible = false
@@ -71,23 +74,34 @@ namespace FaxTracker.ClientApp.Forms
 
             var titleLabel = new Label
             {
-                AutoSize = false,
-                Font = FaxTheme.HeadingSm,
+                AutoSize = true,
+                Font = FaxTheme.MainWindowTitle,
                 ForeColor = FaxTheme.Foreground,
                 BackColor = Color.Transparent,
                 Text = "نظام متابعة الفاكسات",
-                TextAlign = ContentAlignment.MiddleRight,
+                TextAlign = ContentAlignment.MiddleLeft,
+                UseMnemonic = false
+            };
+
+            var subtitleDivider = new Label
+            {
+                AutoSize = true,
+                Font = FaxTheme.HeadingSm,
+                ForeColor = FaxTheme.BorderStrong,
+                BackColor = Color.Transparent,
+                Text = "|",
+                TextAlign = ContentAlignment.MiddleCenter,
                 UseMnemonic = false
             };
 
             var subtitleLabel = new Label
             {
-                AutoSize = false,
-                Font = FaxTheme.Caption,
+                AutoSize = true,
+                Font = FaxTheme.Body,
                 ForeColor = FaxTheme.MutedForeground,
                 BackColor = Color.Transparent,
                 Text = $"نسخة الفرع  •  {services.Branch.Name}",
-                TextAlign = ContentAlignment.MiddleRight,
+                TextAlign = ContentAlignment.MiddleLeft,
                 UseMnemonic = false
             };
 
@@ -95,52 +109,75 @@ namespace FaxTracker.ClientApp.Forms
             {
                 Status = SemanticStatus.Connected,
                 Text = "متصل",
-                Height = 32,
+                Height = 34,
                 AccessibleName = "حالة الاتصال بالخادم"
             };
 
+            var logoutBtn = new UiButton
+            {
+                Text = "تسجيل الخروج",
+                IconGlyph = UiIcons.RightFromBracket,
+                Variant = UiButtonVariant.Outline,
+                Height = FaxTheme.CompactControlHeight,
+                AccessibleName = "تسجيل الخروج"
+            };
+            logoutBtn.FitWidth(134, 28);
+            logoutBtn.Click += async (_, _) => await LogoutAsync();
+
+            topBar.Controls.Add(logoutBtn);
             topBar.Controls.Add(_statusBadge);
             topBar.Controls.Add(subtitleLabel);
+            topBar.Controls.Add(subtitleDivider);
             topBar.Controls.Add(titleLabel);
             topBar.Controls.Add(_logoBox);
             topBar.Controls.Add(_brandMark);
 
-            topBar.Resize += (_, _) =>
+            void LayoutTopBar()
             {
                 var right = topBar.ClientSize.Width - FaxTheme.Space4;
-                var isRtlRight = RightToLeft == RightToLeft.Yes;
-                // In RTL layouts the "start" side is the right edge.
-                if (isRtlRight)
+                var h = topBar.ClientSize.Height;
+
+                _statusBadge.Location = new Point(FaxTheme.Space4, (h - _statusBadge.Height) / 2);
+                logoutBtn.Location = new Point(_statusBadge.Right + FaxTheme.Space3, (h - logoutBtn.Height) / 2);
+
+                var logoLocation = new Point(right - _logoBox.Width, (h - _logoBox.Height) / 2);
+                _logoBox.Location = logoLocation;
+                _brandMark.Location = logoLocation;
+
+                var brandVisual = _logoBox.Visible ? (Control)_logoBox : _brandMark;
+                var textRight = brandVisual.Left - 14;
+                var minLeft = logoutBtn.Right + 16;
+
+                var titleSize = TextRenderer.MeasureText(titleLabel.Text, titleLabel.Font, Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.RightToLeft);
+                var dividerSize = TextRenderer.MeasureText(subtitleDivider.Text, subtitleDivider.Font, Size.Empty, TextFormatFlags.SingleLine);
+                var subSize = TextRenderer.MeasureText(subtitleLabel.Text, subtitleLabel.Font, Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.RightToLeft);
+
+                var oneLineWidth = titleSize.Width + 10 + dividerSize.Width + 10 + subSize.Width;
+                if (textRight - minLeft >= oneLineWidth)
                 {
-                    _statusBadge.Location = new Point(FaxTheme.Space4, (topBar.Height - _statusBadge.Height) / 2);
-
-                    Control brandVisual = _logoBox.Visible ? (Control)_logoBox : _brandMark;
-                    brandVisual.Location = new Point(right - brandVisual.Width, (topBar.Height - brandVisual.Height) / 2);
-
-                    var textRight = brandVisual.Left - 12;
-                    var textLeft = Math.Max(_statusBadge.Right + 16, textRight - 560);
-                    var textWidth = Math.Max(80, textRight - textLeft);
-                    titleLabel.SetBounds(textLeft, 12, textWidth, 24);
-                    subtitleLabel.SetBounds(textLeft, 34, textWidth, 18);
+                    subtitleDivider.Visible = true;
+                    titleLabel.Location = new Point(textRight - titleSize.Width, (h - titleLabel.Height) / 2);
+                    subtitleDivider.Location = new Point(titleLabel.Left - 10 - dividerSize.Width, (h - subtitleDivider.Height) / 2);
+                    subtitleLabel.Location = new Point(subtitleDivider.Left - 10 - subSize.Width, (h - subtitleLabel.Height) / 2 + 1);
                 }
                 else
                 {
-                    _statusBadge.Location = new Point(topBar.ClientSize.Width - _statusBadge.Width - FaxTheme.Space4, (topBar.Height - _statusBadge.Height) / 2);
-                    _brandMark.Location = new Point(FaxTheme.Space4, (topBar.Height - _brandMark.Height) / 2);
-                    _logoBox.Location = _brandMark.Location;
-                    var textLeft = FaxTheme.Space4 + _brandMark.Width + 12;
-                    var textWidth = Math.Max(120, topBar.ClientSize.Width - textLeft - _statusBadge.Width - 40);
-                    titleLabel.SetBounds(textLeft, 12, textWidth, 24);
-                    subtitleLabel.SetBounds(textLeft, 34, textWidth, 18);
+                    subtitleDivider.Visible = false;
+                    var blockTop = Math.Max(8, (h - (titleLabel.Height + subtitleLabel.Height + 2)) / 2);
+                    titleLabel.Location = new Point(Math.Max(minLeft, textRight - titleSize.Width), blockTop);
+                    subtitleLabel.Location = new Point(Math.Max(minLeft, textRight - subSize.Width), blockTop + titleLabel.Height + 2);
                 }
-            };
-            _statusBadge.SizeChanged += (_, _) => topBar.PerformLayout();
+            }
+
+            topBar.Resize += (_, _) => LayoutTopBar();
+            _statusBadge.SizeChanged += (_, _) => LayoutTopBar();
+            _layoutTopBar = LayoutTopBar;
 
             _navRail = new UiNavRail();
             _navRail.SetItems(new[]
             {
-                new UiNavItem("faxes", "الفاكسات", "\uE749"),
-                new UiNavItem("presentations", "العروض الشخصية", "\uE823")
+                new UiNavItem("faxes", "الفاكسات", UiIcons.Fax),
+                new UiNavItem("presentations", "العروض الشخصية", UiIcons.Users)
             }, "faxes");
             _navRail.SelectedChanged += async (_, key) => await NavigateAsync(key);
 
@@ -182,6 +219,7 @@ namespace FaxTracker.ClientApp.Forms
             {
                 Checked = StartupRegistration.IsEnabled(),
                 CheckOnClick = true,
+                Image = UiIconCatalog.CreateImageForAction("بدء التشغيل", FaxTheme.MutedForeground),
                 ForeColor = FaxTheme.Foreground,
                 BackColor = FaxTheme.Surface,
                 Font = FaxTheme.Body
@@ -194,7 +232,7 @@ namespace FaxTracker.ClientApp.Forms
                 Font = FaxTheme.Body,
                 BackColor = FaxTheme.Surface,
                 ForeColor = FaxTheme.Foreground,
-                ShowImageMargin = false,
+                ShowImageMargin = true,
                 Renderer = new FaxTrayRenderer()
             };
 
@@ -242,6 +280,25 @@ namespace FaxTracker.ClientApp.Forms
             };
         }
 
+        private async Task LogoutAsync()
+        {
+            if (!UiConfirmDialog.Show(this, "تسجيل الخروج", "هل تريد تسجيل الخروج من حساب الفرع؟"))
+                return;
+
+            try
+            {
+                await _services.Api.LogoutAsync();
+            }
+            catch
+            {
+                // Best-effort token revocation on logout; always return to login screen.
+            }
+
+            LogoutRequested = true;
+            _allowExit = true;
+            Close();
+        }
+
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             if (!_allowExit && e.CloseReason == CloseReason.UserClosing)
@@ -270,6 +327,7 @@ namespace FaxTracker.ClientApp.Forms
 
         private ToolStripMenuItem CreateTrayItem(string text) => new ToolStripMenuItem(text)
         {
+            Image = UiIconCatalog.CreateImageForAction(text, FaxTheme.MutedForeground),
             ForeColor = FaxTheme.Foreground,
             BackColor = FaxTheme.Surface,
             Font = FaxTheme.Body
@@ -508,10 +566,21 @@ namespace FaxTracker.ClientApp.Forms
                     _logoBox.Visible = true;
                     _brandMark.Visible = false;
                 }
+                else
+                {
+                    _logoBox.Visible = false;
+                    _brandMark.Visible = true;
+                }
             }
             catch
             {
                 // Logo is optional and must never block the main shell.
+                _logoBox.Visible = false;
+                _brandMark.Visible = true;
+            }
+            finally
+            {
+                _layoutTopBar?.Invoke();
             }
         }
 

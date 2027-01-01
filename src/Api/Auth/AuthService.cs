@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -71,9 +72,7 @@ namespace FaxTracker.Api.Auth
             var effectiveMachine = string.IsNullOrWhiteSpace(machineName) ? "unknown" : machineName.Trim();
 
             using var conn = await _db.OpenAsync(cancellationToken).ConfigureAwait(false);
-            var user = await conn.QuerySingleOrDefaultAsync<UserRow>(
-                new CommandDefinition(
-                    @"SELECT
+            const string userSelect = @"SELECT
                         u.id AS Id,
                         u.username AS Username,
                         u.password_hash AS PasswordHash,
@@ -85,13 +84,29 @@ namespace FaxTracker.Api.Auth
                         b.is_active AS BranchIsActive
                       FROM app_users u
                       LEFT JOIN branches b ON b.id = u.branch_id
-                      WHERE u.username = @username
-                      LIMIT 1;",
+                      ";
+
+            var user = await conn.QuerySingleOrDefaultAsync<UserRow>(
+                new CommandDefinition(
+                    userSelect + "WHERE u.username = @username LIMIT 1;",
                     new { username = normalizedUser },
                     cancellationToken: cancellationToken)).ConfigureAwait(false);
 
             if (user == null || !PasswordHasher.Verify(password, user.PasswordHash))
-                throw new UnauthorizedAccessException("اسم المستخدم أو كلمة المرور غير صحيحة.");
+            {
+                // Branch names are unique, so branch users can also sign in with their display name (e.g. Arabic branch name).
+                var branchCandidates = await conn.QueryAsync<UserRow>(
+                    new CommandDefinition(
+                        userSelect + "WHERE u.role = 'branch' AND b.name = @username;",
+                        new { username = normalizedUser },
+                        cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+                var matched = branchCandidates.FirstOrDefault(c => PasswordHasher.Verify(password, c.PasswordHash));
+                if (matched == null)
+                    throw new UnauthorizedAccessException("اسم المستخدم أو كلمة المرور غير صحيحة.");
+
+                user = matched;
+            }
 
             if (!user.IsActive)
                 throw new UnauthorizedAccessException("الحساب معطل أو غير مصرح له. راجع مكتب المتابعة.");

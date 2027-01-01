@@ -22,6 +22,7 @@ namespace FaxTracker.Core.Ui
         private readonly UiSpinner _spinner;
         private readonly MemoryStream _dataStream = new MemoryStream();
         private PdfDocument? _pdfDoc;
+        private IRandomAccessStream? _pdfStream;
         private uint _currentPageIndex;
 
         private AttachmentViewer(AttachmentInfo info)
@@ -32,21 +33,35 @@ namespace FaxTracker.Core.Ui
             var toolbar = new FlowLayoutPanel
             {
                 Dock = DockStyle.Top,
-                Height = 48,
+                Height = 56,
                 FlowDirection = FlowDirection.RightToLeft,
                 BackColor = FaxTheme.Surface,
                 Padding = new Padding(FaxTheme.Space2)
             };
 
-            _prevPageBtn = new UiButton { Text = "الصفحة السابقة", Variant = UiButtonVariant.Outline, Width = 120, Visible = false };
-            _nextPageBtn = new UiButton { Text = "الصفحة التالية", Variant = UiButtonVariant.Outline, Width = 120, Visible = false };
+            _prevPageBtn = new UiButton
+            {
+                Text = "الصفحة السابقة",
+                Variant = UiButtonVariant.Outline,
+                Width = 180,
+                Margin = new Padding(FaxTheme.Space3, 0, FaxTheme.Space3, 0),
+                Enabled = false
+            };
+            _nextPageBtn = new UiButton
+            {
+                Text = "الصفحة التالية",
+                Variant = UiButtonVariant.Outline,
+                Width = 180,
+                Margin = new Padding(FaxTheme.Space2, 0, FaxTheme.Space2, 0),
+                Enabled = false
+            };
             _pageLabel = new Label
             {
                 AutoSize = true,
                 Font = FaxTheme.BodyBold,
                 ForeColor = FaxTheme.Foreground,
                 Padding = new Padding(FaxTheme.Space3, 8, FaxTheme.Space3, 0),
-                Visible = false
+                Text = "صفحة 1 من 1"
             };
             _spinner = new UiSpinner { Active = true, Margin = new Padding(8) };
 
@@ -67,7 +82,13 @@ namespace FaxTracker.Core.Ui
                 }
             };
 
-            var closeBtn = new UiButton { Text = "إغلاق", Variant = UiButtonVariant.Outline, Width = 96 };
+            var closeBtn = new UiButton
+            {
+                Text = "إغلاق",
+                Variant = UiButtonVariant.Outline,
+                Width = 96,
+                Margin = new Padding(FaxTheme.Space2, 0, 0, 0)
+            };
             closeBtn.Click += (_, _) => Close();
 
             toolbar.Controls.Add(closeBtn);
@@ -102,11 +123,24 @@ namespace FaxTracker.Core.Ui
             viewer.ShowDialog(owner);
         }
 
+        public static void ShowPrepared(IWin32Window? owner, PreparedFile file)
+        {
+            if (file == null) throw new ArgumentNullException(nameof(file));
+
+            var info = new AttachmentInfo(0, 0, file.Name, file.Type, file.Data.LongLength);
+            using var viewer = new AttachmentViewer(info);
+            viewer.Shown += async (_, _) => await viewer.LoadPreparedAsync(file);
+            viewer.ShowDialog(owner);
+        }
+
         protected override void Dispose(bool disposing)
         {
             if (disposing)
             {
                 _pictureBox.Image?.Dispose();
+                _pdfDoc = null;
+                _pdfStream?.Dispose();
+                _pdfStream = null;
                 _dataStream.Dispose();
             }
             base.Dispose(disposing);
@@ -120,25 +154,43 @@ namespace FaxTracker.Core.Ui
             {
                 await loader(attachment.Id, _dataStream, ct);
                 _dataStream.Position = 0;
-
-                if (string.Equals(attachment.Type, "application/pdf", StringComparison.OrdinalIgnoreCase))
-                {
-                    using var ras = _dataStream.AsRandomAccessStream();
-                    _pdfDoc = await PdfDocument.LoadFromStreamAsync(ras);
-                    _currentPageIndex = 0;
-                    _prevPageBtn.Visible = true;
-                    _nextPageBtn.Visible = true;
-                    _pageLabel.Visible = true;
-                    await RenderPdfPageAsync();
-                }
-                else
-                {
-                    _pictureBox.Image?.Dispose();
-                    _pictureBox.Image = Image.FromStream(_dataStream);
-                }
-
-                _spinner.Active = false;
+                await LoadFromStreamAsync(attachment.Type);
             });
+        }
+
+        private async Task LoadPreparedAsync(PreparedFile file)
+        {
+            await AsyncRunner.RunAsync(this, async ct =>
+            {
+                _dataStream.SetLength(0);
+                await _dataStream.WriteAsync(file.Data, 0, file.Data.Length, ct);
+                _dataStream.Position = 0;
+                await LoadFromStreamAsync(file.Type);
+                await Task.CompletedTask;
+            });
+        }
+
+        private async Task LoadFromStreamAsync(string? type)
+        {
+            if (string.Equals(type, "application/pdf", StringComparison.OrdinalIgnoreCase))
+            {
+                _pdfDoc = null;
+                _pdfStream?.Dispose();
+                _pdfStream = _dataStream.AsRandomAccessStream();
+                _pdfDoc = await PdfDocument.LoadFromStreamAsync(_pdfStream);
+                _currentPageIndex = 0;
+                await RenderPdfPageAsync();
+            }
+            else
+            {
+                _pictureBox.Image?.Dispose();
+                _pictureBox.Image = Image.FromStream(_dataStream);
+                _pageLabel.Text = "صفحة 1 من 1";
+                _prevPageBtn.Enabled = false;
+                _nextPageBtn.Enabled = false;
+            }
+
+            _spinner.Active = false;
         }
 
         private async Task RenderPdfPageAsync()

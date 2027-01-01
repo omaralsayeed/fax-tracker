@@ -39,11 +39,24 @@ namespace FaxTracker.ClientApp
                     AsyncRunner.LogException(ex);
             };
 
-            using var login = new LoginForm { AutoLogin = startInTray };
-            if (login.ShowDialog() != DialogResult.OK || login.Services == null)
-                return;
+            var allowAutoLogin = startInTray;
+            while (true)
+            {
+                using var login = new LoginForm { AutoLogin = allowAutoLogin };
+                if (login.ShowDialog() != DialogResult.OK || login.Services == null)
+                    return;
 
-            Application.Run(new MainForm(login.Services, startInTray && login.LoggedInAutomatically));
+                var startHidden = allowAutoLogin && login.LoggedInAutomatically;
+                using var main = new MainForm(login.Services, startHidden);
+                Application.Run(main);
+
+                login.Services.Api.Dispose();
+                if (!main.LogoutRequested)
+                    return;
+
+                // Subsequent login after manual logout must show the login window.
+                allowAutoLogin = false;
+            }
         }
     }
 }

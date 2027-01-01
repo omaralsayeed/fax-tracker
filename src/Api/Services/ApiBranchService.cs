@@ -143,6 +143,95 @@ namespace FaxTracker.Api.Services
             await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
 
+        public async Task UpdateAsync(int id, string name, string? newPassword, CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+                throw new ArgumentException("اسم الفرع مطلوب.", nameof(name));
+
+            var trimmedName = name.Trim();
+            string? passwordHash = null;
+            if (!string.IsNullOrEmpty(newPassword))
+            {
+                AccountValidation.ValidatePassword(newPassword!);
+                passwordHash = PasswordHasher.Hash(newPassword!);
+            }
+
+            using var conn = await _db.OpenAsync(cancellationToken).ConfigureAwait(false);
+            using var tx = await conn.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+
+            var current = await conn.QuerySingleOrDefaultAsync<Branch>(
+                new CommandDefinition(
+                    "SELECT id AS Id, name AS Name, db_username AS DbUsername, is_active AS IsActive FROM branches WHERE id = @id FOR UPDATE;",
+                    new { id },
+                    transaction: tx,
+                    cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+            if (current == null)
+                throw new KeyNotFoundException("الفرع غير موجود.");
+
+            try
+            {
+                await conn.ExecuteAsync(
+                    new CommandDefinition(
+                        "UPDATE branches SET name = @name WHERE id = @id;",
+                        new { id, name = trimmedName },
+                        transaction: tx,
+                        cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+                if (passwordHash != null)
+                {
+                    var updated = await conn.ExecuteAsync(
+                        new CommandDefinition(
+                            "UPDATE app_users SET password_hash = @passwordHash WHERE branch_id = @id;",
+                            new { id, passwordHash },
+                            transaction: tx,
+                            cancellationToken: cancellationToken)).ConfigureAwait(false);
+
+                    if (updated == 0)
+                    {
+                        await conn.ExecuteAsync(
+                            new CommandDefinition(
+                                @"INSERT INTO app_users (username, password_hash, role, branch_id, is_active)
+                                  VALUES (@username, @passwordHash, 'branch', @id, @isActive);",
+                                new { username = current.DbUsername, passwordHash, id, isActive = current.IsActive },
+                                transaction: tx,
+                                cancellationToken: cancellationToken)).ConfigureAwait(false);
+                    }
+
+                    await conn.ExecuteAsync(
+                        new CommandDefinition(
+                            @"UPDATE app_sessions s
+                              INNER JOIN app_users u ON u.id = s.user_id
+                              SET s.revoked_at = UTC_TIMESTAMP()
+                              WHERE u.branch_id = @id AND s.revoked_at IS NULL;",
+                            new { id },
+                            transaction: tx,
+                            cancellationToken: cancellationToken)).ConfigureAwait(false);
+                }
+
+                await _audit.WriteAsync(
+                    tx,
+                    AuditAction.SettingsChange,
+                    "branch",
+                    id,
+                    new
+                    {
+                        op = "update",
+                        name = new { old = current.Name, @new = trimmedName },
+                        password_changed = passwordHash != null
+                    },
+                    actorOverride: null,
+                    cancellationToken).ConfigureAwait(false);
+
+                await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (MySqlException ex) when (ex.Number == 1062)
+            {
+                await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                throw new InvalidOperationException("اسم الفرع مستخدم بالفعل.", ex);
+            }
+        }
+
         public async Task ResetPasswordAsync(int branchId, string newPassword, CancellationToken cancellationToken = default)
         {
             AccountValidation.ValidatePassword(newPassword);

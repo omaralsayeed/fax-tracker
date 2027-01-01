@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using FaxTracker.Core.Models;
 
@@ -15,6 +15,7 @@ namespace FaxTracker.Contracts
     public sealed record HealthResponse(string Status, int SchemaVersion, DateTime ServerTime);
 
     public sealed record ServerNowResponse(DateTime Now);
+    public sealed record NextRegistryResponse(string RegistryNo);
 
     public sealed record LoginRequest(string Username, string Password, string? MachineName = null);
 
@@ -57,7 +58,11 @@ namespace FaxTracker.Contracts
 
     public sealed record SetBranchActiveRequest(bool IsActive);
 
+    public sealed record UpdateBranchRequest(string Name, string? NewPassword = null);
+
     public sealed record ResetPasswordRequest(string Password);
+
+    public sealed record SoldierCountsResponse(Dictionary<int, int> Counts);
 
     public sealed record CreateSoldierRequest(int BranchId, string Name, string? Mobile, DateTime DischargeDate);
 

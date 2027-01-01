@@ -260,6 +260,12 @@ namespace FaxTracker.Api
                 }
             });
 
+            app.MapGet("/api/faxes/next-registry", async (HttpContext ctx, FaxRepository faxes) =>
+            {
+                var registryNo = await faxes.PreviewNextRegistryNoAsync(ctx.RequestAborted);
+                return Results.Ok(new { registryNo });
+            });
+
             app.MapGet("/api/faxes/{id:int}", async (int id, HttpContext ctx, FaxRepository faxes, ApiBranchFaxService branchFaxes) =>
             {
                 var user = GetUser(ctx);
@@ -329,7 +335,7 @@ namespace FaxTracker.Api
                     req.Action != AuditAction.Print &&
                     req.Action != AuditAction.Export)
                 {
-                    return Results.Json(new ApiErrorResponse("forbidden", "إجراء التدقيق غير مسموح به للفرع."), statusCode: StatusCodes.Status403Forbidden);
+                    return Results.Json(new ApiErrorResponse("forbidden", "ليس لديك صلاحية لتنفيذ هذا الإجراء."), statusCode: StatusCodes.Status403Forbidden);
                 }
 
                 using var conn = await db.OpenAsync(ctx.RequestAborted);
@@ -459,6 +465,13 @@ namespace FaxTracker.Api
                 return Results.Ok(new IdResponse(id));
             });
 
+            app.MapPut("/api/branches/{id:int}", async (int id, UpdateBranchRequest req, HttpContext ctx, ApiBranchService branches) =>
+            {
+                RequireAdmin(ctx);
+                await branches.UpdateAsync(id, req.Name, req.NewPassword, ctx.RequestAborted);
+                return Results.NoContent();
+            });
+
             app.MapPatch("/api/branches/{id:int}/active", async (int id, SetBranchActiveRequest req, HttpContext ctx, ApiBranchService branches) =>
             {
                 RequireAdmin(ctx);
@@ -481,6 +494,13 @@ namespace FaxTracker.Api
             });
 
             // ---- Soldiers ----
+            app.MapGet("/api/soldiers/counts", async (HttpContext ctx, SoldierRepository soldiers) =>
+            {
+                GetUser(ctx);
+                var counts = await soldiers.GetActiveCountsByBranchAsync(ctx.RequestAborted);
+                return Results.Ok(new SoldierCountsResponse(counts));
+            });
+
             app.MapGet("/api/branches/{id:int}/soldiers", async (int id, HttpContext ctx, SoldierRepository soldiers) =>
             {
                 var user = GetUser(ctx);
@@ -546,7 +566,7 @@ namespace FaxTracker.Api
                     !string.Equals(key, SettingsRepository.LogoKey, StringComparison.OrdinalIgnoreCase) &&
                     !string.Equals(key, SettingsRepository.ReminderMinutesKey, StringComparison.OrdinalIgnoreCase))
                 {
-                    return Results.Json(new ApiErrorResponse("forbidden", "غير مسموح بالوصول إلى هذا الإعداد."), statusCode: StatusCodes.Status403Forbidden);
+                    return Results.Json(new ApiErrorResponse("forbidden", "ليس لديك صلاحية لتنفيذ هذا الإجراء."), statusCode: StatusCodes.Status403Forbidden);
                 }
 
                 var bytes = await settings.GetAsync(key, ctx.RequestAborted);
@@ -659,6 +679,7 @@ namespace FaxTracker.Api
                 return Task.CompletedTask;
 
             ctx.Response.StatusCode = statusCode;
+            ctx.Response.ContentType = "application/json; charset=utf-8";
             return ctx.Response.WriteAsJsonAsync(new ApiErrorResponse(code, message));
         }
     }

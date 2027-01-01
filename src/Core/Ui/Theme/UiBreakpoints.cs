@@ -9,8 +9,8 @@ namespace FaxTracker.Core.Ui.Theme
 
     public static class UiBreakpoints
     {
-        public const int MediumMinWidth = 1100;
-        public const int ExpandedMinWidth = 1440;
+        public const int MediumMinWidth = 960;
+        public const int ExpandedMinWidth = 1280;
 
         public static UiBreakpoint For(int width)
         {

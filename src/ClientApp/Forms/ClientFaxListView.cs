@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.Linq;
 using System.Threading.Tasks;
@@ -60,10 +60,10 @@ namespace FaxTracker.ClientApp.Forms
                 Text = "تحديث",
                 LoadingText = "جارٍ التحديث...",
                 Variant = UiButtonVariant.Outline,
-                Width = 112,
                 Height = FaxTheme.CompactControlHeight,
                 Margin = new Padding(0, 0, FaxTheme.Space3, 0)
             };
+            _refreshBtn.FitWidth(116, 28);
             _refreshBtn.Click += async (_, _) => await RefreshAsync();
 
             _showOthersCheck = new UiCheckBox
@@ -95,10 +95,18 @@ namespace FaxTracker.ClientApp.Forms
             _grid.RowDoubleClicked += async (_, row) => await OpenDetailsAsync(row.Id);
             _grid.RowActionClicked += async (_, args) => await HandleRowActionAsync(args.Row, args.Action);
 
+            var filterSpacer = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 14,
+                BackColor = Color.Transparent
+            };
+
             var gridCard = new UiCard { Dock = DockStyle.Fill, Padding = new Padding(FaxTheme.Space2) };
             gridCard.Controls.Add(_grid);
 
             Controls.Add(gridCard);
+            Controls.Add(filterSpacer);
             Controls.Add(_filterPanel);
             Controls.Add(toolbar);
             Controls.Add(_banner);

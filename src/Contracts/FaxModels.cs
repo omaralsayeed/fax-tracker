@@ -51,7 +51,8 @@ namespace FaxTracker.Core.Models
         int RecipientCount,
         DateTime? ScheduledAt,
         DateTime? PresentedAt,
-        DateTime CreatedAt);
+        DateTime CreatedAt,
+        string ReceiverNames = "");
 
     public sealed record SkippedFax(string RegistryNo, string Reason);
 

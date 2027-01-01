@@ -1,4 +1,4 @@
-﻿using System.Drawing;
+using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 using FaxTracker.Core.Ui.Theme;
@@ -20,15 +20,16 @@ namespace FaxTracker.Core.Ui.Controls
             EnableHeadersVisualStyles = false;
             ColumnHeadersDefaultCellStyle = new DataGridViewCellStyle
             {
-                BackColor = FaxTheme.SurfaceMuted,
-                ForeColor = FaxTheme.MutedForeground,
-                Font = FaxTheme.CaptionBold,
+                BackColor = FaxTheme.Secondary,
+                ForeColor = FaxTheme.SidebarText,
+                Font = FaxTheme.TableBold,
                 Padding = new Padding(FaxTheme.Space1, 0, FaxTheme.Space1, 0),
                 Alignment = DataGridViewContentAlignment.MiddleLeft,
-                SelectionBackColor = FaxTheme.SurfaceMuted,
-                SelectionForeColor = FaxTheme.MutedForeground
+                SelectionBackColor = FaxTheme.Secondary,
+                SelectionForeColor = FaxTheme.SidebarText,
+                WrapMode = DataGridViewTriState.False
             };
-            ColumnHeadersHeight = 40;
+            ColumnHeadersHeight = 44;
             ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
 
             DefaultCellStyle = new DataGridViewCellStyle
@@ -64,6 +65,40 @@ namespace FaxTracker.Core.Ui.Controls
             AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
             DoubleBuffered = true;
             ShowCellToolTips = true;
+            ApplyHeaderStyle();
+        }
+
+        private void ApplyHeaderStyle()
+        {
+            if (ColumnHeadersDefaultCellStyle != null)
+            {
+                ColumnHeadersDefaultCellStyle.Font = FaxTheme.TableBold;
+                ColumnHeadersDefaultCellStyle.BackColor = FaxTheme.Secondary;
+                ColumnHeadersDefaultCellStyle.ForeColor = FaxTheme.SidebarText;
+                ColumnHeadersDefaultCellStyle.SelectionBackColor = FaxTheme.Secondary;
+                ColumnHeadersDefaultCellStyle.SelectionForeColor = FaxTheme.SidebarText;
+                ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.False;
+            }
+        }
+
+        protected override void OnFontChanged(System.EventArgs e)
+        {
+            base.OnFontChanged(e);
+            // WinForms DataGridView resets ColumnHeadersDefaultCellStyle.Font when inheriting parent Font.
+            ApplyHeaderStyle();
+        }
+
+        protected override void OnCreateControl()
+        {
+            base.OnCreateControl();
+            ApplyHeaderStyle();
+        }
+
+        protected override void OnColumnAdded(DataGridViewColumnEventArgs e)
+        {
+            base.OnColumnAdded(e);
+            if (e.Column?.HeaderCell != null)
+                e.Column.HeaderCell.Style.Font = FaxTheme.TableBold;
         }
     }
 

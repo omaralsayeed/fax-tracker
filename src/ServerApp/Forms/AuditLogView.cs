@@ -2,7 +2,7 @@ using System;
 using System.Drawing;
 using System.Threading.Tasks;
 using System.Windows.Forms;
-using FaxTracker.Core.Data;
+using FaxTracker.Core.Api;
 using FaxTracker.Core.Models;
 using FaxTracker.Core.Ui;
 using FaxTracker.Core.Ui.Controls;
@@ -95,10 +95,10 @@ namespace FaxTracker.ServerApp.Forms
             {
                 Text = "بحث",
                 Variant = UiButtonVariant.Primary,
-                Width = 104,
                 Height = FaxTheme.ControlHeight,
                 Margin = new Padding(0, 22, 0, 0)
             };
+            searchBtn.FitWidth(112, 28);
             searchBtn.Click += async (_, _) => { _page = 1; await LoadAsync(); };
 
             var flow = new FlowLayoutPanel
@@ -211,7 +211,7 @@ namespace FaxTracker.ServerApp.Forms
                         item.Details ?? string.Empty);
                 }
 
-                _pagination.UpdateState(_page, result.TotalCount, AuditRepository.PageSize);
+                _pagination.UpdateState(_page, result.TotalCount, FaxTrackerApiClient.PageSize);
                 _grid.Visible = result.Items.Count > 0;
                 _emptyState.Visible = result.Items.Count == 0;
             });

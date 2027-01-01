@@ -49,7 +49,7 @@ namespace FaxTracker.Core.Ui.Controls
             var shadowRect = new Rectangle(2, 3, Math.Max(1, Width - 4), Math.Max(1, Height - 4));
 
             using (var shadowPath = FaxTheme.CreateRoundedRect(shadowRect, FaxTheme.RadiusCard))
-            using (var shadowBrush = new SolidBrush(Color.FromArgb(14, 15, 23, 42)))
+            using (var shadowBrush = new SolidBrush(FaxTheme.Shadow))
             {
                 g.FillPath(shadowBrush, shadowPath);
             }
@@ -60,6 +60,119 @@ namespace FaxTracker.Core.Ui.Controls
 
             using var pen = new Pen(_borderColor, 1f);
             g.DrawPath(pen, path);
+        }
+    }
+
+    /// <summary>
+    /// Rounded, semi-transparent (glass) card. The parent surface stays visible behind the
+    /// translucent fill, so it works over painted backgrounds such as the login picture.
+    /// </summary>
+    public sealed class UiGlassCard : Panel
+    {
+        private Color _glassColor = Color.FromArgb(212, 250, 246, 238);
+        private Color _borderColor = Color.FromArgb(170, 255, 255, 255);
+        private int _cornerRadius = 28;
+
+        public UiGlassCard()
+        {
+            SetStyle(
+                ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.OptimizedDoubleBuffer |
+                ControlStyles.ResizeRedraw |
+                ControlStyles.UserPaint |
+                ControlStyles.SupportsTransparentBackColor,
+                true);
+
+            RightToLeft = RightToLeft.Yes;
+            BackColor = Color.Transparent;
+            ForeColor = FaxTheme.Foreground;
+        }
+
+        public Color GlassColor
+        {
+            get => _glassColor;
+            set { _glassColor = value; Invalidate(); }
+        }
+
+        public Color CardBorderColor
+        {
+            get => _borderColor;
+            set { _borderColor = value; Invalidate(); }
+        }
+
+        public int CornerRadius
+        {
+            get => _cornerRadius;
+            set
+            {
+                _cornerRadius = Math.Max(0, value);
+                UpdateRegion();
+                Invalidate();
+            }
+        }
+
+        /// <summary>
+        /// Optional painter for the host surface behind the card. It receives the card Graphics and
+        /// the card bounds in the parent client coordinates. When set, the card draws the host
+        /// backdrop itself so the area outside the rounded corners matches the host exactly.
+        /// </summary>
+        public Action<Graphics, Rectangle>? BackdropRenderer { get; set; }
+
+        protected override void OnResize(EventArgs eventargs)
+        {
+            base.OnResize(eventargs);
+            UpdateRegion();
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            UpdateRegion();
+        }
+
+        private void UpdateRegion()
+        {
+            if (Width <= 0 || Height <= 0)
+            {
+                Region = null;
+                return;
+            }
+
+            // Clip the card window to its rounded shape so the host background shows at the corners.
+            using var path = FaxTheme.CreateRoundedRect(new Rectangle(0, 0, Width, Height), _cornerRadius);
+            Region = new Region(path);
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+
+            if (BackdropRenderer != null)
+            {
+                BackdropRenderer(g, new Rectangle(Location.X, Location.Y, Width, Height));
+            }
+            else
+            {
+                // Paint the parent background through the transparent card.
+                base.OnPaintBackground(e);
+            }
+
+            var width = Math.Max(1, Width);
+            var height = Math.Max(1, Height);
+            var radius = _cornerRadius;
+
+            var rect = new Rectangle(1, 1, Math.Max(1, width - 3), Math.Max(1, height - 3));
+            using var path = FaxTheme.CreateRoundedRect(rect, radius);
+            using (var brush = new SolidBrush(_glassColor))
+                g.FillPath(brush, path);
+
+            if (_borderColor.A > 0)
+            {
+                using var pen = new Pen(_borderColor, 1.6f);
+                g.DrawPath(pen, path);
+            }
         }
     }
 
@@ -140,7 +253,7 @@ namespace FaxTracker.Core.Ui.Controls
             {
                 Dock = DockStyle.Top,
                 Height = 36,
-                Font = FaxTheme.HeadingMd,
+                Font = FaxTheme.SectionHeader,
                 ForeColor = FaxTheme.Foreground,
                 TextAlign = ContentAlignment.MiddleLeft
             };

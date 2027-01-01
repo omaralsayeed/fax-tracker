@@ -38,7 +38,13 @@ namespace FaxTracker.ServerApp.Forms.Settings
 
             _nameInput = new UiInput { AccessibleName = "اسم المجند" };
             _mobileInput = new UiInput { AccessibleName = "رقم الهاتف" };
-            _dischargePicker = new UiDatePicker { Value = DateTime.Today.AddMonths(6), AccessibleName = "تاريخ التسريح" };
+            _dischargePicker = new UiDatePicker
+            {
+                ShowCheckBox = true,
+                Checked = false,
+                Value = DateTime.Today.AddMonths(6),
+                AccessibleName = "تاريخ التسريح"
+            };
 
             var addBtn = MakeButton("إضافة مجند", UiButtonVariant.Primary, 112);
             addBtn.Click += async (_, _) => await AddAsync();
@@ -58,7 +64,7 @@ namespace FaxTracker.ServerApp.Forms.Settings
             };
             flow.Controls.Add(MakeField("الاسم *", _nameInput, 200));
             flow.Controls.Add(MakeField("الهاتف", _mobileInput, 150));
-            flow.Controls.Add(MakeField("تاريخ التسريح", _dischargePicker, 150));
+            flow.Controls.Add(MakeField("تاريخ التسريح *", _dischargePicker, 172));
             flow.Controls.Add(addBtn);
             flow.Controls.Add(editBtn);
 
@@ -82,7 +88,16 @@ namespace FaxTracker.ServerApp.Forms.Settings
             _grid.Columns.Add(CreateFillColumn("Name", "الاسم", 48, 180));
             _grid.Columns.Add(CreateFillColumn("Mobile", "الهاتف", 24, 120));
             _grid.Columns.Add(CreateFillColumn("DischargeDate", "تاريخ التسريح", 28, 130));
-            _grid.SelectionChanged += (_, _) => PopulateFromSelection();
+            _grid.CellClick += (_, e) =>
+            {
+                if (e.RowIndex >= 0)
+                    PopulateFromRow(e.RowIndex);
+            };
+            _grid.KeyUp += (_, e) =>
+            {
+                if (e.KeyCode is Keys.Up or Keys.Down or Keys.Home or Keys.End)
+                    PopulateFromSelection();
+            };
             gridCard.Controls.Add(_grid);
 
             Controls.Add(gridCard);
@@ -128,6 +143,13 @@ namespace FaxTracker.ServerApp.Forms.Settings
             };
         }
 
+        private void ClearFields()
+        {
+            _nameInput.Text = string.Empty;
+            _mobileInput.Text = string.Empty;
+            _dischargePicker.Checked = false;
+        }
+
         private async Task LoadAsync()
         {
             await AsyncRunner.RunAsync(this, async ct =>
@@ -139,29 +161,63 @@ namespace FaxTracker.ServerApp.Forms.Settings
                 foreach (var s in _soldiers)
                     _grid.Rows.Add(s.Name, s.Mobile ?? "—", s.DischargeDate.ToString("yyyy-MM-dd"));
             });
+
+            ResetToAddMode();
+
+            // Re-enabling the form or completing dialog activation may focus the grid and
+            // auto-select its first row afterwards, so reset again once UI settles.
+            if (IsHandleCreated && !IsDisposed)
+            {
+                BeginInvoke(new Action(() =>
+                {
+                    if (!IsDisposed && IsHandleCreated)
+                        ResetToAddMode();
+                }));
+            }
+        }
+
+        private void ResetToAddMode()
+        {
+            _grid.ClearSelection();
+            _grid.CurrentCell = null;
+            ClearFields();
+            if (Enabled && CanFocus)
+                _nameInput.FocusInput();
         }
 
         private void PopulateFromSelection()
         {
-            if (_grid.CurrentRow == null || _grid.CurrentRow.Index < 0 || _grid.CurrentRow.Index >= _soldiers.Count)
+            if (_grid.SelectedRows.Count == 0 || _grid.CurrentRow == null)
+                return;
+            PopulateFromRow(_grid.CurrentRow.Index);
+        }
+
+        private void PopulateFromRow(int rowIndex)
+        {
+            if (rowIndex < 0 || rowIndex >= _soldiers.Count)
                 return;
 
-            var s = _soldiers[_grid.CurrentRow.Index];
+            var s = _soldiers[rowIndex];
             _nameInput.Text = s.Name;
             _mobileInput.Text = s.Mobile ?? string.Empty;
             _dischargePicker.Value = s.DischargeDate;
+            _dischargePicker.Checked = true;
         }
 
         private async Task AddAsync()
         {
             _banner.Clear();
+            if (!_dischargePicker.Checked)
+            {
+                _banner.ShowMessage(UiBannerKind.Warning, "يرجى اختيار تاريخ التسريح.");
+                return;
+            }
+
             await AsyncRunner.RunAsync(this, async ct =>
             {
                 await _services.Soldiers.AddAsync(
                     new Soldier(0, _branch.Id, _nameInput.Text, _mobileInput.Text, _dischargePicker.Value.Date, false),
                     ct);
-                _nameInput.Text = string.Empty;
-                _mobileInput.Text = string.Empty;
                 await LoadAsync();
                 UiToast.ShowToast(this, "تمت إضافة المجند.");
             });
@@ -169,9 +225,18 @@ namespace FaxTracker.ServerApp.Forms.Settings
 
         private async Task UpdateSelectedAsync()
         {
-            if (_grid.CurrentRow == null || _grid.CurrentRow.Index < 0 || _grid.CurrentRow.Index >= _soldiers.Count)
+            if (_grid.SelectedRows.Count == 0 || _grid.CurrentRow == null || _grid.CurrentRow.Index < 0 || _grid.CurrentRow.Index >= _soldiers.Count)
+            {
+                _banner.ShowMessage(UiBannerKind.Warning, "يرجى اختيار مجند من الجدول أولاً.");
                 return;
+            }
+            if (!_dischargePicker.Checked)
+            {
+                _banner.ShowMessage(UiBannerKind.Warning, "يرجى اختيار تاريخ التسريح.");
+                return;
+            }
 
+            _banner.Clear();
             var s = _soldiers[_grid.CurrentRow.Index];
             await AsyncRunner.RunAsync(this, async ct =>
             {

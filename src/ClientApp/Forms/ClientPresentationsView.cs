@@ -76,10 +76,10 @@ namespace FaxTracker.ClientApp.Forms
                 Text = "تحديث",
                 LoadingText = "جارٍ التحديث...",
                 Variant = UiButtonVariant.Outline,
-                Width = 112,
                 Height = FaxTheme.CompactControlHeight,
                 Margin = new Padding(0, 2, FaxTheme.Space3, 0)
             };
+            _refreshBtn.FitWidth(116, 28);
             _refreshBtn.Click += async (_, _) => await LoadAsync();
 
             _showOthersCheck = new UiCheckBox

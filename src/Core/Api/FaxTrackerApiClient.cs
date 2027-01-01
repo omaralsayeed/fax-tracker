@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -34,6 +34,7 @@ namespace FaxTracker.Core.Api
     {
         public const string LogoKey = "logo";
         public const string ReminderMinutesKey = "reminder_minutes";
+        public const int PageSize = 50;
 
         private static readonly JsonSerializerSettings JsonSettings = new JsonSerializerSettings
         {
@@ -163,6 +164,12 @@ namespace FaxTracker.Core.Api
             return GetJsonAsync<Page<FaxRow>>(url, ct);
         }
 
+        public async Task<string?> PreviewNextRegistryNoAsync(CancellationToken ct = default)
+        {
+            var res = await GetJsonAsync<NextRegistryResponse>("api/faxes/next-registry", ct).ConfigureAwait(false);
+            return res?.RegistryNo;
+        }
+
         public async Task<FaxDetails?> GetFaxAsync(int id, CancellationToken ct = default)
         {
             using var res = await _http.GetAsync($"api/faxes/{id}", ct).ConfigureAwait(false);
@@ -260,6 +267,9 @@ namespace FaxTracker.Core.Api
             return res.Id;
         }
 
+        public Task UpdateBranchAsync(int id, string name, string? newPassword = null, CancellationToken ct = default) =>
+            SendNoContentAsync(HttpMethod.Put, $"api/branches/{id}", new UpdateBranchRequest(name, newPassword), ct);
+
         public Task SetBranchActiveAsync(int id, bool isActive, CancellationToken ct = default) =>
             SendNoContentAsync(new HttpMethod("PATCH"), $"api/branches/{id}/active", new SetBranchActiveRequest(isActive), ct);
 
@@ -270,6 +280,12 @@ namespace FaxTracker.Core.Api
             SendNoContentAsync(HttpMethod.Delete, $"api/branches/{id}", null, ct);
 
         // ---- Soldiers ----
+        public async Task<Dictionary<int, int>> GetSoldierCountsAsync(CancellationToken ct = default)
+        {
+            var res = await GetJsonAsync<SoldierCountsResponse>("api/soldiers/counts", ct).ConfigureAwait(false);
+            return res?.Counts ?? new Dictionary<int, int>();
+        }
+
         public Task<IReadOnlyList<Soldier>> ListActiveSoldiersAsync(int branchId, CancellationToken ct = default) =>
             GetJsonAsync<IReadOnlyList<Soldier>>($"api/branches/{branchId}/soldiers", ct);
 
@@ -445,11 +461,37 @@ namespace FaxTracker.Core.Api
 
         private static async Task<T> ReadJsonAsync<T>(HttpResponseMessage res)
         {
-            var json = await res.Content.ReadAsStringAsync().ConfigureAwait(false);
+            var json = await ReadBodyAsStringAsync(res).ConfigureAwait(false);
             var value = JsonConvert.DeserializeObject<T>(json, JsonSettings);
             if (value == null)
                 throw new InvalidOperationException("استجابة غير متوقعة من الخادم.");
             return value;
+        }
+
+        private static async Task<string> ReadBodyAsStringAsync(HttpResponseMessage res)
+        {
+            var bytes = await res.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+            if (bytes.Length == 0)
+                return string.Empty;
+
+            var charset = res.Content.Headers.ContentType?.CharSet;
+            if (!string.IsNullOrWhiteSpace(charset))
+            {
+                try
+                {
+                    var enc = Encoding.GetEncoding(charset!.Trim().Trim('"'));
+                    return enc.GetString(bytes);
+                }
+                catch
+                {
+                    // Fall through to UTF-8.
+                }
+            }
+
+            var utf8 = Encoding.UTF8.GetString(bytes);
+            if (utf8.Length > 0 && utf8[0] == '\uFEFF')
+                utf8 = utf8.Substring(1);
+            return utf8;
         }
 
         private static async Task EnsureSuccessAsync(HttpResponseMessage res, CancellationToken ct)
@@ -460,7 +502,7 @@ namespace FaxTracker.Core.Api
             string? body = null;
             try
             {
-                body = await res.Content.ReadAsStringAsync().ConfigureAwait(false);
+                body = await ReadBodyAsStringAsync(res).ConfigureAwait(false);
             }
             catch
             {
@@ -481,7 +523,11 @@ namespace FaxTracker.Core.Api
                 }
             }
 
-            throw new ApiException(res.StatusCode, "http_error", $"خطأ في الاتصال بالخادم ({(int)res.StatusCode}).");
+            var fallback = res.ReasonPhrase;
+            var message = string.IsNullOrWhiteSpace(fallback)
+                ? $"خطأ في الاتصال بالخادم ({(int)res.StatusCode})."
+                : $"خطأ في الاتصال بالخادم ({(int)res.StatusCode}): {fallback}";
+            throw new ApiException(res.StatusCode, "http_error", message);
         }
     }
 }

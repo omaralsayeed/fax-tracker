@@ -106,6 +106,7 @@ namespace FaxTracker.Api.Services
                     f.subject AS Subject,
                     f.source_name AS SourceName,
                     COALESCE(GROUP_CONCAT(b.name ORDER BY b.name SEPARATOR '، '), '') AS BranchNames,
+                    COALESCE(GROUP_CONCAT(DISTINCT CASE WHEN fr.received_at IS NOT NULL THEN COALESCE(NULLIF(fr.receiver_name, ''), rs.name) END ORDER BY CASE WHEN fr.received_at IS NOT NULL THEN COALESCE(NULLIF(fr.receiver_name, ''), rs.name) END SEPARATOR '، '), '') AS ReceiverNames,
                     COUNT(DISTINCT CASE WHEN fr.received_at IS NOT NULL THEN fr.branch_id END) AS DeliveredCount,
                     COUNT(DISTINCT fv.branch_id) AS SeenCount,
                     COUNT(DISTINCT fr.branch_id) AS RecipientCount,
@@ -115,6 +116,7 @@ namespace FaxTracker.Api.Services
                 FROM faxes f
                 LEFT JOIN fax_recipients fr ON fr.fax_id = f.id
                 LEFT JOIN branches b ON b.id = fr.branch_id
+                LEFT JOIN soldiers rs ON rs.id = fr.receiver_soldier_id
                 LEFT JOIN fax_views fv ON fv.fax_id = fr.fax_id AND fv.branch_id = fr.branch_id
                 LEFT JOIN presentations p ON p.fax_id = f.id
                 {whereSql}

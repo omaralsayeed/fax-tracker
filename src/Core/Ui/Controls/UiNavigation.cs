@@ -23,17 +23,19 @@ namespace FaxTracker.Core.Ui.Controls
 
     public sealed class UiNavRail : Panel
     {
-        private const int ExpandedWidth = 228;
-        private const int CollapsedWidth = 68;
-        private const int ItemHeight = 44;
-        private const int ItemGap = 6;
-        private const int TopOffset = 54;
+        private const int BaseExpandedWidth = 268;
+        private const int BaseCollapsedWidth = 72;
+        private const int HeaderHeight = 52;
+        private const int ItemHeight = 48;
+        private const int ItemGap = 8;
+        private const int TopOffset = HeaderHeight + 12;
 
         private readonly List<UiNavItem> _items = new List<UiNavItem>();
         private readonly ToolTip _toolTip = new ToolTip();
         private string? _selectedKey;
         private bool _collapsed;
         private int _hoverIndex = -1;
+        private bool _hoverToggle;
 
         public UiNavRail()
         {
@@ -45,13 +47,64 @@ namespace FaxTracker.Core.Ui.Controls
                 true);
 
             RightToLeft = RightToLeft.Yes;
-            BackColor = FaxTheme.Surface;
+            BackColor = FaxTheme.Sidebar;
             Dock = DockStyle.Left;
-            Width = ExpandedWidth;
+            Width = ComputeExpandedWidth();
             TabStop = false;
         }
 
+        private float DpiScale => DeviceDpi > 0 ? Math.Max(1f, DeviceDpi / 96f) : 1f;
+
+        private int ComputeCollapsedWidth() => (int)Math.Round(BaseCollapsedWidth * DpiScale);
+
+        private int ComputeExpandedWidth()
+        {
+            var scale = DpiScale;
+            var chipSize = (int)Math.Round(34 * scale);
+            var chrome = chipSize + (int)Math.Round(76 * scale); // outer margins + icon chip + right/left text padding
+
+            var maxLabelWidth = TextRenderer.MeasureText(
+                "القائمة الرئيسية",
+                FaxTheme.BodyBold,
+                Size.Empty,
+                TextFormatFlags.SingleLine | TextFormatFlags.RightToLeft | TextFormatFlags.NoPrefix).Width + (int)Math.Round(66 * scale);
+
+            foreach (var item in _items)
+            {
+                var w = TextRenderer.MeasureText(
+                    item.Label,
+                    FaxTheme.NavFontActive,
+                    Size.Empty,
+                    TextFormatFlags.SingleLine | TextFormatFlags.RightToLeft | TextFormatFlags.NoPrefix).Width + chrome;
+                if (w > maxLabelWidth)
+                    maxLabelWidth = w;
+            }
+
+            var minWidth = (int)Math.Round(BaseExpandedWidth * scale);
+            return Math.Max(minWidth, maxLabelWidth);
+        }
+
+        private void ApplyRailWidth()
+        {
+            var target = _collapsed ? ComputeCollapsedWidth() : ComputeExpandedWidth();
+            if (Width != target)
+                Width = target;
+        }
+
+        protected override void OnCreateControl()
+        {
+            base.OnCreateControl();
+            ApplyRailWidth();
+        }
+
+        protected override void OnDpiChangedAfterParent(EventArgs e)
+        {
+            base.OnDpiChangedAfterParent(e);
+            ApplyRailWidth();
+        }
+
         public event EventHandler<string>? SelectedChanged;
+        public event EventHandler<bool>? CollapsedChanged;
 
         public bool Collapsed
         {
@@ -60,11 +113,16 @@ namespace FaxTracker.Core.Ui.Controls
             {
                 if (_collapsed == value) return;
                 _collapsed = value;
-                Width = _collapsed ? CollapsedWidth : ExpandedWidth;
+                ApplyRailWidth();
+                _hoverToggle = false;
+                _hoverIndex = -1;
                 _toolTip.Hide(this);
                 Invalidate();
+                CollapsedChanged?.Invoke(this, _collapsed);
             }
         }
+
+        public void ToggleCollapsed() => Collapsed = !Collapsed;
 
         public void SetItems(IEnumerable<UiNavItem> items, string? selectedKey = null)
         {
@@ -77,6 +135,7 @@ namespace FaxTracker.Core.Ui.Controls
             else if (_items.Count > 0)
                 _selectedKey = _items[0].Key;
 
+            ApplyRailWidth();
             Invalidate();
         }
 
@@ -91,10 +150,19 @@ namespace FaxTracker.Core.Ui.Controls
                 SelectedChanged?.Invoke(this, key);
         }
 
+        private Rectangle ToggleBounds()
+        {
+            const int size = 34;
+            if (_collapsed)
+                return new Rectangle((Width - size) / 2, (HeaderHeight - size) / 2, size, size);
+
+            return new Rectangle(12, (HeaderHeight - size) / 2, size, size);
+        }
+
         private Rectangle ItemBounds(int index)
         {
-            var width = _collapsed ? 48 : Math.Max(1, Width - 24);
-            var x = _collapsed ? (Width - width) / 2 : 12;
+            var width = _collapsed ? 50 : Math.Max(1, Width - 20);
+            var x = _collapsed ? (Width - width) / 2 : 10;
             var y = TopOffset + index * (ItemHeight + ItemGap);
             return new Rectangle(x, y, width, ItemHeight);
         }
@@ -112,19 +180,26 @@ namespace FaxTracker.Core.Ui.Controls
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
-            var hit = HitTest(e.Location);
-            if (hit != _hoverIndex)
+            var overToggle = ToggleBounds().Contains(e.Location);
+            var hit = overToggle ? -1 : HitTest(e.Location);
+
+            if (overToggle != _hoverToggle || hit != _hoverIndex)
             {
+                _hoverToggle = overToggle;
                 _hoverIndex = hit;
-                Cursor = hit >= 0 ? Cursors.Hand : Cursors.Default;
+                Cursor = overToggle || hit >= 0 ? Cursors.Hand : Cursors.Default;
                 Invalidate();
             }
 
-            if (_collapsed && hit >= 0)
+            if (overToggle)
+            {
+                _toolTip.Show(_collapsed ? "توسيع القائمة" : "طي القائمة", this, e.X + 12, e.Y + 18, 1600);
+            }
+            else if (_collapsed && hit >= 0)
             {
                 _toolTip.Show(_items[hit].Label, this, e.X + 12, e.Y + 18, 1800);
             }
-            else if (_collapsed)
+            else
             {
                 _toolTip.Hide(this);
             }
@@ -133,9 +208,10 @@ namespace FaxTracker.Core.Ui.Controls
         protected override void OnMouseLeave(EventArgs e)
         {
             base.OnMouseLeave(e);
-            if (_hoverIndex != -1)
+            if (_hoverIndex != -1 || _hoverToggle)
             {
                 _hoverIndex = -1;
+                _hoverToggle = false;
                 Cursor = Cursors.Default;
                 Invalidate();
             }
@@ -147,6 +223,12 @@ namespace FaxTracker.Core.Ui.Controls
             base.OnMouseClick(e);
             if (e.Button != MouseButtons.Left)
                 return;
+
+            if (ToggleBounds().Contains(e.Location))
+            {
+                ToggleCollapsed();
+                return;
+            }
 
             var hit = HitTest(e.Location);
             if (hit >= 0)
@@ -160,18 +242,41 @@ namespace FaxTracker.Core.Ui.Controls
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
             g.Clear(BackColor);
 
-            using (var pen = new Pen(FaxTheme.Border, 1f))
+            using (var pen = new Pen(Color.FromArgb(45, 248, 244, 237), 1f))
+            {
                 g.DrawLine(pen, 0, 0, 0, Height);
+                g.DrawLine(pen, 10, HeaderHeight, Math.Max(10, Width - 10), HeaderHeight);
+            }
+
+            // Header toggle button
+            var toggleRect = ToggleBounds();
+            using (var togglePath = FaxTheme.CreateRoundedRect(toggleRect, 8))
+            {
+                var toggleBack = _hoverToggle ? FaxTheme.SidebarHover : Color.FromArgb(30, 248, 244, 237);
+                using var toggleBrush = new SolidBrush(toggleBack);
+                g.FillPath(toggleBrush, togglePath);
+                if (_hoverToggle)
+                {
+                    using var toggleBorder = new Pen(FaxTheme.SidebarMuted, 1f);
+                    g.DrawPath(toggleBorder, togglePath);
+                }
+            }
+            UiIcons.DrawGlyph(
+                g,
+                _collapsed ? UiIcons.Bars : UiIcons.AnglesRight,
+                11f,
+                toggleRect,
+                FaxTheme.SidebarText);
 
             if (!_collapsed)
             {
-                var titleRect = new Rectangle(16, 16, Math.Max(1, Width - 32), 24);
+                var titleRect = new Rectangle(toggleRect.Right + 8, 0, Math.Max(1, Width - toggleRect.Right - 22), HeaderHeight);
                 TextRenderer.DrawText(
                     g,
                     "القائمة الرئيسية",
-                    FaxTheme.CaptionBold,
+                    FaxTheme.BodyBold,
                     titleRect,
-                    FaxTheme.MutedForeground,
+                    FaxTheme.SidebarMuted,
                     TextFormatFlags.Right |
                     TextFormatFlags.VerticalCenter |
                     TextFormatFlags.RightToLeft |
@@ -189,59 +294,73 @@ namespace FaxTracker.Core.Ui.Controls
                 {
                     using var shadowPath = FaxTheme.CreateRoundedRect(
                         new Rectangle(bounds.X, bounds.Y + 2, bounds.Width, bounds.Height),
-                        FaxTheme.RadiusControl);
-                    using var shadow = new SolidBrush(Color.FromArgb(28, FaxTheme.Primary));
+                        FaxTheme.RadiusControl + 2);
+                    using var shadow = new SolidBrush(Color.FromArgb(38, 0, 0, 0));
                     g.FillPath(shadow, shadowPath);
 
-                    using var path = FaxTheme.CreateRoundedRect(bounds, FaxTheme.RadiusControl);
-                    using var brush = new SolidBrush(FaxTheme.Primary);
+                    using var path = FaxTheme.CreateRoundedRect(bounds, FaxTheme.RadiusControl + 2);
+                    using var brush = new SolidBrush(FaxTheme.SidebarActive);
                     g.FillPath(brush, path);
+
+                    // Dark Brown accent bar on the active edge
+                    var barRect = new Rectangle(bounds.Right - 4, bounds.Y + 10, 3, Math.Max(1, bounds.Height - 20));
+                    using var barPath = FaxTheme.CreateRoundedRect(barRect, 2);
+                    using var barBrush = new SolidBrush(FaxTheme.Primary);
+                    g.FillPath(barBrush, barPath);
                 }
                 else if (hovered)
                 {
-                    using var path = FaxTheme.CreateRoundedRect(bounds, FaxTheme.RadiusControl);
-                    using var brush = new SolidBrush(FaxTheme.SurfaceMuted);
+                    using var path = FaxTheme.CreateRoundedRect(bounds, FaxTheme.RadiusControl + 2);
+                    using var brush = new SolidBrush(FaxTheme.SidebarHover);
                     g.FillPath(brush, path);
                 }
 
+                var chipBack = active
+                    ? Color.FromArgb(26, 75, 46, 31)
+                    : hovered ? Color.FromArgb(38, 248, 244, 237) : Color.FromArgb(24, 248, 244, 237);
                 var iconColor = active
-                    ? Color.White
-                    : hovered ? FaxTheme.Primary : FaxTheme.MutedForeground;
+                    ? FaxTheme.Primary
+                    : FaxTheme.SidebarText;
                 var textColor = active
-                    ? Color.White
-                    : hovered ? FaxTheme.Foreground : FaxTheme.Foreground;
+                    ? FaxTheme.Primary
+                    : FaxTheme.SidebarText;
 
+                var chipSize = (int)Math.Round(34 * DpiScale);
                 if (_collapsed)
                 {
-                    var iconRect = new Rectangle(bounds.X, bounds.Y, bounds.Width, bounds.Height);
-                    TextRenderer.DrawText(
-                        g,
-                        item.IconGlyph,
-                        FaxTheme.IconFont,
-                        iconRect,
-                        iconColor,
-                        TextFormatFlags.HorizontalCenter |
-                        TextFormatFlags.VerticalCenter |
-                        TextFormatFlags.NoPrefix);
+                    var chipRect = new Rectangle(
+                        bounds.X + (bounds.Width - chipSize) / 2,
+                        bounds.Y + (bounds.Height - chipSize) / 2,
+                        chipSize,
+                        chipSize);
+                    using (var chipPath = FaxTheme.CreateRoundedRect(chipRect, 9))
+                    using (var chipBrush = new SolidBrush(chipBack))
+                        g.FillPath(chipBrush, chipPath);
+
+                    UiIcons.DrawGlyph(g, item.IconGlyph, 13f, chipRect, iconColor);
                 }
                 else
                 {
-                    var iconRect = new Rectangle(bounds.Right - 38, bounds.Y, 26, bounds.Height);
-                    TextRenderer.DrawText(
-                        g,
-                        item.IconGlyph,
-                        FaxTheme.IconFont,
-                        iconRect,
-                        iconColor,
-                        TextFormatFlags.HorizontalCenter |
-                        TextFormatFlags.VerticalCenter |
-                        TextFormatFlags.NoPrefix);
+                    var chipRect = new Rectangle(
+                        bounds.Right - chipSize - 11,
+                        bounds.Y + (bounds.Height - chipSize) / 2,
+                        chipSize,
+                        chipSize);
+                    using (var chipPath = FaxTheme.CreateRoundedRect(chipRect, 9))
+                    using (var chipBrush = new SolidBrush(chipBack))
+                        g.FillPath(chipBrush, chipPath);
 
-                    var textRect = new Rectangle(bounds.Left + 14, bounds.Y, Math.Max(1, bounds.Width - 54), bounds.Height);
+                    UiIcons.DrawGlyph(g, item.IconGlyph, 13f, chipRect, iconColor);
+
+                    var textRect = new Rectangle(
+                        bounds.Left + 12,
+                        bounds.Y,
+                        Math.Max(1, chipRect.Left - bounds.Left - 20),
+                        bounds.Height);
                     TextRenderer.DrawText(
                         g,
                         item.Label,
-                        FaxTheme.BodyBold,
+                        active ? FaxTheme.NavFontActive : FaxTheme.NavFont,
                         textRect,
                         textColor,
                         TextFormatFlags.Right |
@@ -286,7 +405,8 @@ namespace FaxTracker.Core.Ui.Controls
 
             foreach (var (key, label) in tabs)
             {
-                var width = Math.Max(104, TextRenderer.MeasureText(label, FaxTheme.BodyBold).Width + 30);
+                var hasIcon = !string.IsNullOrEmpty(UiIconCatalog.ForAction(label));
+                var width = Math.Max(110, TextRenderer.MeasureText(label, FaxTheme.ButtonFont).Width + (hasIcon ? 58 : 34));
                 var btn = new UiButton
                 {
                     Text = label,

@@ -76,10 +76,17 @@ namespace FaxTracker.ServerApp
 
         public void Save()
         {
-            var dir = Path.GetDirectoryName(FilePath);
-            if (!string.IsNullOrEmpty(dir))
-                Directory.CreateDirectory(dir);
-            File.WriteAllText(FilePath, JsonConvert.SerializeObject(this, Formatting.Indented));
+            try
+            {
+                var dir = Path.GetDirectoryName(FilePath);
+                if (!string.IsNullOrEmpty(dir))
+                    Directory.CreateDirectory(dir);
+                File.WriteAllText(FilePath, JsonConvert.SerializeObject(this, Formatting.Indented));
+            }
+            catch
+            {
+                // Config persistence must never block login.
+            }
         }
     }
 
@@ -143,6 +150,9 @@ namespace FaxTracker.ServerApp
         public Task SetActiveAsync(int id, bool active, CancellationToken ct = default) =>
             _api.SetBranchActiveAsync(id, active, ct);
 
+        public Task UpdateAsync(int id, string name, string? newPassword = null, CancellationToken ct = default) =>
+            _api.UpdateBranchAsync(id, name, newPassword, ct);
+
         public Task ResetPasswordAsync(int branchId, string newPassword, CancellationToken ct = default) =>
             _api.ResetBranchPasswordAsync(branchId, newPassword, ct);
 
@@ -157,6 +167,9 @@ namespace FaxTracker.ServerApp
 
         public Task<IReadOnlyList<Soldier>> ListActiveAsync(int branchId, CancellationToken ct = default) =>
             _api.ListActiveSoldiersAsync(branchId, ct);
+
+        public Task<Dictionary<int, int>> GetActiveCountsAsync(CancellationToken ct = default) =>
+            _api.GetSoldierCountsAsync(ct);
 
         public Task<int> AddAsync(Soldier soldier, CancellationToken ct = default) =>
             _api.AddSoldierAsync(soldier, ct);
@@ -217,6 +230,9 @@ namespace FaxTracker.ServerApp
     {
         private readonly FaxTrackerApiClient _api;
         public FaxApiAdapter(FaxTrackerApiClient api) => _api = api;
+
+        public Task<string?> PreviewNextRegistryNoAsync(CancellationToken ct = default) =>
+            _api.PreviewNextRegistryNoAsync(ct);
 
         public Task<int> CreateAsync(FaxInput input, IReadOnlyList<PreparedFile>? attachments = null, CancellationToken ct = default) =>
             _api.CreateFaxAsync(input, attachments, ct);

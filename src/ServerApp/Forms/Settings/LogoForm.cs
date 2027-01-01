@@ -3,7 +3,7 @@ using System.Drawing;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows.Forms;
-using FaxTracker.Core.Data;
+using FaxTracker.Core.Api;
 using FaxTracker.Core.Ui;
 using FaxTracker.Core.Ui.Controls;
 using FaxTracker.Core.Ui.Theme;
@@ -152,7 +152,7 @@ namespace FaxTracker.ServerApp.Forms.Settings
         {
             await AsyncRunner.RunAsync(this, async ct =>
             {
-                var bytes = await _services.Settings.GetAsync(SettingsRepository.LogoKey, ct);
+                var bytes = await _services.Settings.GetAsync(FaxTrackerApiClient.LogoKey, ct);
                 if (bytes != null && bytes.Length > 0)
                 {
                     using var ms = new MemoryStream(bytes);
@@ -178,7 +178,7 @@ namespace FaxTracker.ServerApp.Forms.Settings
             var bytes = File.ReadAllBytes(dlg.FileName);
             await AsyncRunner.RunAsync(this, async ct =>
             {
-                await _services.Settings.SetAsync(SettingsRepository.LogoKey, bytes, ct);
+                await _services.Settings.SetAsync(FaxTrackerApiClient.LogoKey, bytes, ct);
                 using var ms = new MemoryStream(bytes);
                 _preview.Image?.Dispose();
                 _preview.Image = Image.FromStream(ms);

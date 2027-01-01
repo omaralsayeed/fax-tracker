@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -185,6 +185,20 @@ namespace FaxTracker.Core.Data
 
             await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
             return faxId;
+        }
+
+        public async Task<string> PreviewNextRegistryNoAsync(CancellationToken cancellationToken = default)
+        {
+            using var conn = await _db.OpenAsync(cancellationToken).ConfigureAwait(false);
+            var serverNow = await conn.ExecuteScalarAsync<DateTime>(
+                new CommandDefinition("SELECT NOW();", cancellationToken: cancellationToken)).ConfigureAwait(false);
+            var day = serverNow.Date;
+            var lastNo = await conn.ExecuteScalarAsync<long?>(
+                new CommandDefinition(
+                    "SELECT last_no FROM daily_counters WHERE day = @day;",
+                    new { day },
+                    cancellationToken: cancellationToken)).ConfigureAwait(false);
+            return $"{day:yyyy-MM-dd}-{(lastNo ?? 0) + 1}";
         }
 
         public async Task<FaxDetails?> GetAsync(int id, CancellationToken cancellationToken = default)

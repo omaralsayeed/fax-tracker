@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -58,19 +58,38 @@ namespace FaxTracker.Core.Ui
             _selectCol.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
 
             _grid.Columns.Add(_selectCol);
-            _grid.Columns.Add(CreateTextColumn("RegistryNo", "رقم القيد", 126));
-            var subjectCol = CreateTextColumn("Subject", "الموضوع", 0, fillWeight: 100, minimumWidth: 120);
+            var registryCol = CreateTextColumn("RegistryNo", "رقم القيد", 156);
+            registryCol.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
+            registryCol.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleCenter;
+            _grid.Columns.Add(registryCol);
+
+            var subjectCol = CreateTextColumn("Subject", "الموضوع", 0, fillWeight: 100, minimumWidth: 160);
             subjectCol.DefaultCellStyle = new DataGridViewCellStyle
             {
                 WrapMode = DataGridViewTriState.True,
                 Alignment = DataGridViewContentAlignment.MiddleLeft
             };
             _grid.Columns.Add(subjectCol);
-            _grid.Columns.Add(CreateTextColumn("SourceName", "جهة الوارد", 140));
+            _grid.Columns.Add(CreateTextColumn("SourceName", "جهة الوارد", 168));
             _grid.Columns.Add(CreateTextColumn("BranchNames", "الأفرع", 150));
-            _grid.Columns.Add(CreateTextColumn("DeliveryStatus", "التسليم", 96));
-            _grid.Columns.Add(CreateTextColumn("SeenStatus", "المشاهدة", 96));
-            _grid.Columns.Add(CreateTextColumn("CreatedAt", "التاريخ", 130));
+
+            var deliveryCol = CreateTextColumn("DeliveryStatus", "التسليم", 104);
+            deliveryCol.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleCenter;
+            _grid.Columns.Add(deliveryCol);
+
+            var receiverCol = CreateTextColumn("ReceiverNames", "المستلم", 156);
+            receiverCol.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
+            receiverCol.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleCenter;
+            _grid.Columns.Add(receiverCol);
+
+            var seenCol = CreateTextColumn("SeenStatus", "المشاهدة", 116);
+            seenCol.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleCenter;
+            _grid.Columns.Add(seenCol);
+
+            var createdCol = CreateTextColumn("CreatedAt", "التاريخ", 184);
+            createdCol.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter;
+            createdCol.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleCenter;
+            _grid.Columns.Add(createdCol);
 
             _action1Col = CreateButtonColumn("Action1");
             _action2Col = CreateButtonColumn("Action2");
@@ -135,11 +154,14 @@ namespace FaxTracker.Core.Ui
 
         private void ApplyColumnWidths()
         {
-            if (_grid == null || _grid.Columns.Count < 8)
+            if (_grid == null || _grid.Columns.Count < 12)
                 return;
 
 
-            var selectWidth = _selectCol.Visible ? 42 : 0;
+            var dpiScale = _grid.DeviceDpi > 0 ? Math.Max(1f, _grid.DeviceDpi / 96f) : 1f;
+            int S(int logicalPx) => (int)Math.Round(logicalPx * dpiScale);
+
+            var selectWidth = _selectCol.Visible ? S(40) : 0;
             _selectCol.Width = Math.Max(1, selectWidth);
 
             var registry = _grid.Columns["RegistryNo"];
@@ -147,15 +169,17 @@ namespace FaxTracker.Core.Ui
             var source = _grid.Columns["SourceName"];
             var branch = _grid.Columns["BranchNames"];
             var delivery = _grid.Columns["DeliveryStatus"];
+            var receiver = _grid.Columns["ReceiverNames"];
             var seen = _grid.Columns["SeenStatus"];
             var date = _grid.Columns["CreatedAt"];
 
-            registry.Width = _compactColumns ? 112 : 122;
-            delivery.Width = 92;
-            seen.Width = 92;
-            date.Width = 154;
-            source.Width = 112;
-            branch.Width = 132;
+            registry.Width = S(_compactColumns ? 132 : 146);
+            delivery.Width = S(92);
+            receiver.Width = S(_compactColumns ? 132 : 156);
+            seen.Width = S(104);
+            date.Width = S(158);
+            source.Width = S(162);
+            branch.Width = S(138);
 
             var actionWidth = 0;
             foreach (var col in new[] { _action1Col, _action2Col, _action3Col })
@@ -164,12 +188,12 @@ namespace FaxTracker.Core.Ui
                     actionWidth += col.Width;
             }
 
-            var fixedWidth = selectWidth + registry.Width + delivery.Width + date.Width + actionWidth
+            var fixedWidth = selectWidth + registry.Width + delivery.Width + receiver.Width + date.Width + actionWidth
                 + (_compactColumns ? 0 : source.Width + branch.Width + seen.Width)
                 + 2;
 
             var available = _grid.ClientSize.Width - SystemInformation.VerticalScrollBarWidth;
-            subject.Width = Math.Max(150, available - fixedWidth);
+            subject.Width = Math.Max(S(160), available - fixedWidth);
         }
 
         public void ConfigureActions(
@@ -193,8 +217,9 @@ namespace FaxTracker.Core.Ui
             column.Visible = action.Visible;
             if (action.Visible)
             {
+                var dpiScale = column.DataGridView?.DeviceDpi > 0 ? Math.Max(1f, column.DataGridView.DeviceDpi / 96f) : 1f;
                 var measured = TextRenderer.MeasureText(action.Text, FaxTheme.SmallBold).Width;
-                column.Width = Math.Max(58, Math.Min(104, measured + 26));
+                column.Width = Math.Max((int)(68 * dpiScale), Math.Min((int)(120 * dpiScale), measured + (int)(38 * dpiScale)));
             }
         }
 
@@ -228,15 +253,33 @@ namespace FaxTracker.Core.Ui
 
                 foreach (var row in rows)
                 {
+                    var hasReceiver = !string.IsNullOrWhiteSpace(row.ReceiverNames);
+                    var receiverText = hasReceiver ? row.ReceiverNames.Trim() : "-";
                     var idx = _grid.Rows.Add(
                         selectedSet.Contains(row.Id),
-                        row.RegistryNo,
+                        "\u200E" + row.RegistryNo,
                         row.Subject,
                         row.SourceName,
                         row.BranchNames,
-                        $"{row.DeliveredCount}/{row.RecipientCount}",
-                        $"{row.SeenCount}/{row.RecipientCount}",
-                        row.CreatedAt.ToString("yyyy-MM-dd HH:mm"));
+                        string.Empty,
+                        receiverText,
+                        string.Empty,
+                        "\u200E" + row.CreatedAt.ToString("yyyy-MM-dd HH:mm"));
+
+                    var fullyDelivered = row.RecipientCount > 0 && row.DeliveredCount >= row.RecipientCount;
+                    _grid.Rows[idx].Cells["DeliveryStatus"].ToolTipText = fullyDelivered
+                        ? $"تم التسليم ({row.DeliveredCount}/{row.RecipientCount})"
+                        : row.DeliveredCount > 0
+                            ? $"تم التسليم جزئياً ({row.DeliveredCount}/{row.RecipientCount})"
+                            : $"لم يتم التسليم ({row.DeliveredCount}/{row.RecipientCount})";
+                    _grid.Rows[idx].Cells["ReceiverNames"].ToolTipText = hasReceiver
+                        ? row.ReceiverNames.Trim()
+                        : "لم يُستلم بعد";
+
+                    var fullySeen = row.RecipientCount > 0 && row.SeenCount >= row.RecipientCount;
+                    _grid.Rows[idx].Cells["SeenStatus"].ToolTipText = fullySeen
+                        ? $"تمت المشاهدة ({row.SeenCount}/{row.RecipientCount})"
+                        : $"لم تتم المشاهدة من جميع الأفرع ({row.SeenCount}/{row.RecipientCount})";
 
                     _rowsByRowIndex[idx] = row;
                 }
@@ -344,7 +387,7 @@ namespace FaxTracker.Core.Ui
             if (column.Name == "Selected")
             {
                 UiGridPaint.PaintRowBackground(_grid, e.Graphics, bounds, selected, alternate);
-                PaintCheckBox(e.Graphics, bounds, Convert.ToBoolean(e.Value ?? false), _hoverRow == e.RowIndex);
+                PaintCheckBox(e.Graphics, bounds, Convert.ToBoolean(e.Value ?? false), _hoverRow == e.RowIndex, selected);
                 PaintCellDivider(e.Graphics, bounds);
                 e.Handled = true;
                 return;
@@ -376,12 +419,8 @@ namespace FaxTracker.Core.Ui
             if (column.Name == "DeliveryStatus")
             {
                 UiGridPaint.PaintRowBackground(_grid, e.Graphics, bounds, selected, alternate);
-                var full = row.RecipientCount > 0 && row.DeliveredCount >= row.RecipientCount;
-                var partial = row.DeliveredCount > 0;
-                var status = full
-                    ? SemanticStatus.Delivered
-                    : partial ? SemanticStatus.Pending : SemanticStatus.Neutral;
-                UiGridPaint.PaintPill(e.Graphics, bounds, Convert.ToString(e.Value) ?? string.Empty, status);
+                var delivered = row.RecipientCount > 0 && row.DeliveredCount >= row.RecipientCount;
+                PaintDeliveryStatus(e.Graphics, bounds, delivered);
                 PaintCellDivider(e.Graphics, bounds);
                 e.Handled = true;
                 return;
@@ -390,13 +429,85 @@ namespace FaxTracker.Core.Ui
             if (column.Name == "SeenStatus")
             {
                 UiGridPaint.PaintRowBackground(_grid, e.Graphics, bounds, selected, alternate);
-                var full = row.RecipientCount > 0 && row.SeenCount >= row.RecipientCount;
-                var status = full ? SemanticStatus.Seen : SemanticStatus.Neutral;
-                UiGridPaint.PaintPill(e.Graphics, bounds, Convert.ToString(e.Value) ?? string.Empty, status);
+                var seen = row.RecipientCount > 0 && row.SeenCount >= row.RecipientCount;
+                PaintSeenStatus(e.Graphics, bounds, seen);
                 PaintCellDivider(e.Graphics, bounds);
                 e.Handled = true;
                 return;
             }
+        }
+
+        private static void PaintDeliveryStatus(Graphics g, Rectangle cellBounds, bool delivered)
+        {
+            const int iconBox = 26;
+            var rect = new Rectangle(
+                cellBounds.Left + (cellBounds.Width - iconBox) / 2,
+                cellBounds.Top + (cellBounds.Height - iconBox) / 2,
+                iconBox,
+                iconBox);
+
+            UiIcons.DrawGlyph(
+                g,
+                delivered ? UiIcons.CircleCheck : UiIcons.CircleXmark,
+                13f,
+                rect,
+                delivered ? FaxTheme.Success : FaxTheme.Danger);
+        }
+
+        private static void PaintSeenStatus(Graphics g, Rectangle cellBounds, bool seen)
+        {
+            const int pillWidth = 64;
+            var pillHeight = Math.Min(26, Math.Max(20, cellBounds.Height - 12));
+            var width = Math.Min(pillWidth, Math.Max(30, cellBounds.Width - 12));
+            var rect = new Rectangle(
+                cellBounds.Left + (cellBounds.Width - width) / 2,
+                cellBounds.Top + (cellBounds.Height - pillHeight) / 2,
+                width,
+                pillHeight);
+
+            Color backColor, borderColor, eyeColor, markColor;
+            string eyeGlyph, markGlyph;
+            if (seen)
+            {
+                backColor = FaxTheme.SuccessSoft;
+                borderColor = FaxTheme.SuccessBorder;
+                eyeColor = FaxTheme.SuccessText;
+                markColor = FaxTheme.SuccessText;
+                eyeGlyph = UiIcons.Eye;
+                markGlyph = UiIcons.Check;
+            }
+            else
+            {
+                backColor = FaxTheme.SurfaceMuted;
+                borderColor = FaxTheme.Border;
+                eyeColor = FaxTheme.MutedForeground;
+                markColor = FaxTheme.DangerText;
+                eyeGlyph = UiIcons.EyeSlash;
+                markGlyph = UiIcons.Xmark;
+            }
+
+            var previous = g.SmoothingMode;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var path = FaxTheme.CreateRoundedRect(rect, pillHeight / 2))
+            {
+                using var back = new SolidBrush(backColor);
+                g.FillPath(back, path);
+                using var pen = new Pen(borderColor, 1f);
+                g.DrawPath(pen, path);
+            }
+            g.SmoothingMode = previous;
+
+            const int iconBox = 20;
+            const int gap = 4;
+            var groupWidth = iconBox * 2 + gap;
+            var groupLeft = rect.Left + (rect.Width - groupWidth) / 2;
+
+            // RTL visual order: eye icon on the right, true/check or false/cross on its left.
+            var markBox = new Rectangle(groupLeft, rect.Top, iconBox, rect.Height);
+            var eyeBox = new Rectangle(groupLeft + iconBox + gap, rect.Top, iconBox, rect.Height);
+
+            UiIcons.DrawGlyph(g, eyeGlyph, 10f, eyeBox, eyeColor);
+            UiIcons.DrawGlyph(g, markGlyph, 9.5f, markBox, markColor);
         }
 
         private static void PaintCellDivider(Graphics g, Rectangle bounds)
@@ -405,7 +516,7 @@ namespace FaxTracker.Core.Ui
             g.DrawLine(pen, bounds.Left, bounds.Bottom - 1, bounds.Right - 1, bounds.Bottom - 1);
         }
 
-        private static void PaintCheckBox(Graphics g, Rectangle bounds, bool isChecked, bool hovered)
+        private static void PaintCheckBox(Graphics g, Rectangle bounds, bool isChecked, bool hovered, bool selectedRow)
         {
             const int size = 18;
             var rect = new Rectangle(
@@ -422,6 +533,11 @@ namespace FaxTracker.Core.Ui
                 using var path = FaxTheme.CreateRoundedRect(rect, 5);
                 using var fill = new SolidBrush(FaxTheme.Primary);
                 g.FillPath(fill, path);
+                if (selectedRow)
+                {
+                    using var borderPen = new Pen(Color.White, 1.5f);
+                    g.DrawPath(borderPen, path);
+                }
                 using var checkPen = new Pen(Color.White, 2f)
                 {
                     StartCap = LineCap.Round,
@@ -451,7 +567,9 @@ namespace FaxTracker.Core.Ui
         {
             var font = FaxTheme.SmallBold;
             var measured = TextRenderer.MeasureText(text, font).Width;
-            var width = Math.Min(Math.Max(52, cellBounds.Width - 12), Math.Max(50, measured + 20));
+            var glyph = UiIconCatalog.ForAction(text);
+            var hasGlyph = !string.IsNullOrEmpty(glyph);
+            var width = Math.Min(Math.Max(58, cellBounds.Width - 12), Math.Max(52, measured + (hasGlyph ? 38 : 20)));
             var height = 28;
             var rect = new Rectangle(
                 cellBounds.Left + (cellBounds.Width - width) / 2,
@@ -469,18 +587,18 @@ namespace FaxTracker.Core.Ui
                     break;
                 case FaxRowActionKind.Archive:
                     back = hovered ? FaxTheme.WarningSoft : FaxTheme.Surface;
-                    fore = hovered ? FaxTheme.Warning : FaxTheme.MutedForeground;
+                    fore = hovered ? FaxTheme.WarningText : FaxTheme.MutedForeground;
                     border = hovered ? FaxTheme.Warning : FaxTheme.BorderStrong;
                     break;
                 case FaxRowActionKind.Restore:
                     back = hovered ? FaxTheme.Success : FaxTheme.SuccessSoft;
-                    fore = hovered ? Color.White : FaxTheme.Success;
-                    border = hovered ? FaxTheme.Success : Color.FromArgb(167, 243, 208);
+                    fore = hovered ? Color.White : FaxTheme.SuccessText;
+                    border = hovered ? FaxTheme.Success : FaxTheme.SuccessBorder;
                     break;
                 case FaxRowActionKind.Purge:
                     back = hovered ? FaxTheme.Danger : FaxTheme.DangerSoft;
-                    fore = hovered ? Color.White : FaxTheme.Danger;
-                    border = hovered ? FaxTheme.Danger : Color.FromArgb(254, 202, 202);
+                    fore = hovered ? Color.White : FaxTheme.DangerText;
+                    border = hovered ? FaxTheme.Danger : FaxTheme.DangerBorder;
                     break;
                 default:
                     back = hovered ? FaxTheme.PrimarySoft : FaxTheme.Surface;
@@ -500,17 +618,60 @@ namespace FaxTracker.Core.Ui
             }
             g.SmoothingMode = previous;
 
-            TextRenderer.DrawText(
-                g,
-                text,
-                font,
-                rect,
-                fore,
-                TextFormatFlags.HorizontalCenter |
-                TextFormatFlags.VerticalCenter |
-                TextFormatFlags.EndEllipsis |
-                TextFormatFlags.RightToLeft |
-                TextFormatFlags.NoPrefix);
+            if (hasGlyph)
+            {
+                const int iconWidth = 14;
+                const int gap = 4;
+                var textWidth = TextRenderer.MeasureText(text, font, new Size(Math.Max(1, rect.Width - 8), rect.Height),
+                    TextFormatFlags.NoPrefix | TextFormatFlags.RightToLeft).Width;
+                if (rect.Width < textWidth + iconWidth + gap + 6)
+                {
+                    TextRenderer.DrawText(
+                        g,
+                        text,
+                        font,
+                        rect,
+                        fore,
+                        TextFormatFlags.HorizontalCenter |
+                        TextFormatFlags.VerticalCenter |
+                        TextFormatFlags.EndEllipsis |
+                        TextFormatFlags.RightToLeft |
+                        TextFormatFlags.NoPrefix);
+                }
+                else
+                {
+                    var groupWidth = textWidth + iconWidth + gap;
+                    var groupLeft = rect.Left + (rect.Width - groupWidth) / 2;
+                    var iconRect = new Rectangle(groupLeft + groupWidth - iconWidth, rect.Top, iconWidth, rect.Height);
+                    var textRect = new Rectangle(groupLeft, rect.Top, Math.Max(1, textWidth), rect.Height);
+                    TextRenderer.DrawText(
+                        g,
+                        text,
+                        font,
+                        textRect,
+                        fore,
+                        TextFormatFlags.HorizontalCenter |
+                        TextFormatFlags.VerticalCenter |
+                        TextFormatFlags.EndEllipsis |
+                        TextFormatFlags.RightToLeft |
+                        TextFormatFlags.NoPrefix);
+                    UiIcons.DrawGlyph(g, glyph, 9f, iconRect, fore);
+                }
+            }
+            else
+            {
+                TextRenderer.DrawText(
+                    g,
+                    text,
+                    font,
+                    rect,
+                    fore,
+                    TextFormatFlags.HorizontalCenter |
+                    TextFormatFlags.VerticalCenter |
+                    TextFormatFlags.EndEllipsis |
+                    TextFormatFlags.RightToLeft |
+                    TextFormatFlags.NoPrefix);
+            }
         }
 
         private static DataGridViewTextBoxColumn CreateTextColumn(

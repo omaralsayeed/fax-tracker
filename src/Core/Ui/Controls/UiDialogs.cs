@@ -8,14 +8,20 @@ namespace FaxTracker.Core.Ui.Controls
 {
     public sealed class UiDialog : FaxForm
     {
-        private UiDialog(string title, string message, UiBannerKind kind, bool confirm)
+        private UiDialog(
+            string title,
+            string message,
+            UiBannerKind kind,
+            bool confirm,
+            string? confirmText = null,
+            string? cancelText = null)
         {
             Text = title;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
             ShowInTaskbar = false;
-            ApplyDialogBounds(null, 460, 230);
+            ApplyDialogBounds(null, 480, 236);
 
             var card = new UiCard { Dock = DockStyle.Fill };
             var banner = new UiBanner { Dock = DockStyle.Top };
@@ -34,18 +40,20 @@ namespace FaxTracker.Core.Ui.Controls
             var footer = new FlowLayoutPanel
             {
                 Dock = DockStyle.Bottom,
-                Height = 48,
+                Height = 50,
                 FlowDirection = FlowDirection.RightToLeft,
-                BackColor = Color.Transparent
+                BackColor = Color.Transparent,
+                Padding = new Padding(0, 4, 0, 0)
             };
 
             var okBtn = new UiButton
             {
-                Text = confirm ? "نعم، تأكيد" : "حسناً",
+                Text = confirm ? (string.IsNullOrWhiteSpace(confirmText) ? "نعم، تأكيد" : confirmText!) : "حسناً",
                 Variant = kind == UiBannerKind.Danger ? UiButtonVariant.Danger : UiButtonVariant.Primary,
                 DialogResult = confirm ? DialogResult.Yes : DialogResult.OK,
-                Width = 120
+                Margin = new Padding(0, 0, FaxTheme.Space2, 0)
             };
+            okBtn.FitWidth(120, 28);
             okBtn.Click += (_, _) => Close();
             footer.Controls.Add(okBtn);
             AcceptButton = okBtn;
@@ -54,11 +62,12 @@ namespace FaxTracker.Core.Ui.Controls
             {
                 var cancelBtn = new UiButton
                 {
-                    Text = "إلغاء",
+                    Text = string.IsNullOrWhiteSpace(cancelText) ? "إلغاء" : cancelText!,
                     Variant = UiButtonVariant.Outline,
                     DialogResult = DialogResult.No,
-                    Width = 100
+                    Margin = new Padding(0, 0, FaxTheme.Space2, 0)
                 };
+                cancelBtn.FitWidth(100, 28);
                 cancelBtn.Click += (_, _) => Close();
                 footer.Controls.Add(cancelBtn);
                 CancelButton = cancelBtn;
@@ -98,9 +107,24 @@ namespace FaxTracker.Core.Ui.Controls
             dlg.ShowDialog(owner);
         }
 
-        public static bool Confirm(IWin32Window? owner, string title, string message, bool danger = false)
+        public static bool Confirm(IWin32Window? owner, string title, string message, bool danger = false) =>
+            Confirm(owner, title, message, "نعم، تأكيد", "إلغاء", danger);
+
+        public static bool Confirm(
+            IWin32Window? owner,
+            string title,
+            string message,
+            string confirmText,
+            string cancelText,
+            bool danger = false)
         {
-            using var dlg = new UiDialog(title, message, danger ? UiBannerKind.Danger : UiBannerKind.Warning, confirm: true);
+            using var dlg = new UiDialog(
+                title,
+                message,
+                danger ? UiBannerKind.Danger : UiBannerKind.Warning,
+                confirm: true,
+                confirmText: confirmText,
+                cancelText: cancelText);
             return dlg.ShowDialog(owner) == DialogResult.Yes;
         }
     }
@@ -109,6 +133,15 @@ namespace FaxTracker.Core.Ui.Controls
     {
         public static bool Show(IWin32Window? owner, string title, string message, bool danger = false) =>
             UiDialog.Confirm(owner, title, message, danger);
+
+        public static bool Show(
+            IWin32Window? owner,
+            string title,
+            string message,
+            string confirmText,
+            string cancelText,
+            bool danger = false) =>
+            UiDialog.Confirm(owner, title, message, confirmText, cancelText, danger);
     }
 
     public sealed class UiToast : Form
@@ -130,7 +163,7 @@ namespace FaxTracker.Core.Ui.Controls
             var label = new Label
             {
                 Dock = DockStyle.Fill,
-                Font = FaxTheme.BodyBold,
+                Font = FaxTheme.NotificationTitleFont,
                 ForeColor = FaxTheme.Status(status).ForeColor,
                 Text = $"{FaxTheme.Status(status).IconGlyph}  {message}",
                 TextAlign = ContentAlignment.MiddleCenter
@@ -167,7 +200,7 @@ namespace FaxTracker.Core.Ui.Controls
             {
                 Dock = DockStyle.Top,
                 Height = 28,
-                Font = FaxTheme.BodyBold,
+                Font = FaxTheme.NotificationTitleFont,
                 ForeColor = style.ForeColor,
                 BackColor = FaxTheme.Surface,
                 Text = $"{style.IconGlyph}  {title}",
@@ -177,7 +210,7 @@ namespace FaxTracker.Core.Ui.Controls
             var messageLabel = new Label
             {
                 Dock = DockStyle.Fill,
-                Font = FaxTheme.Body,
+                Font = FaxTheme.NotificationFont,
                 ForeColor = FaxTheme.Foreground,
                 BackColor = FaxTheme.Surface,
                 Text = message,

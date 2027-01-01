@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
@@ -30,6 +30,7 @@ namespace FaxTracker.ServerApp.Forms
         private readonly UiButton _bulkRestoreBtn;
         private readonly UiButton _bulkPurgeBtn;
         private IReadOnlyList<Branch> _branches = Array.Empty<Branch>();
+        private int _filterRequestId;
 
         public FaxListView(ServerServices services, FaxScope scope)
         {
@@ -57,62 +58,74 @@ namespace FaxTracker.ServerApp.Forms
 
             _banner = new UiBanner { Dock = DockStyle.Top };
 
-            var toolbar = new FlowLayoutPanel
+            var toolbarRow = new Panel
             {
                 Dock = DockStyle.Top,
+                Height = FaxTheme.ControlHeight + FaxTheme.Space3,
+                BackColor = Color.Transparent,
+                Padding = new Padding(0, 0, 0, FaxTheme.Space3)
+            };
+
+            var toolbar = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill,
                 AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 WrapContents = true,
                 FlowDirection = FlowDirection.LeftToRight,
                 BackColor = Color.Transparent,
-                Padding = new Padding(0, 0, 0, FaxTheme.Space3)
+                Padding = new Padding(0)
             };
 
-            UiButton MakeToolbarButton(string text, UiButtonVariant variant, int width, bool visible)
+            UiButton MakeToolbarButton(string text, UiButtonVariant variant, int minWidth, bool visible)
             {
-                return new UiButton
+                var btn = new UiButton
                 {
                     Text = text,
                     Variant = variant,
-                    Width = width,
-                    Height = FaxTheme.CompactControlHeight,
+                    Height = FaxTheme.ControlHeight,
                     Visible = visible,
                     Margin = new Padding(0, 0, FaxTheme.Space2, FaxTheme.Space1)
                 };
+                btn.FitWidth(minWidth, 30);
+                return btn;
             }
 
-            _addBtn = MakeToolbarButton("تسجيل فاكس", UiButtonVariant.Primary, 124, _scope == FaxScope.Active);
+            _addBtn = MakeToolbarButton("تسجيل فاكس", UiButtonVariant.Primary, 146, _scope == FaxScope.Active);
             _addBtn.Click += async (_, _) => await AddFaxAsync();
 
-            _refreshBtn = MakeToolbarButton("تحديث", UiButtonVariant.Outline, 92, true);
+            _refreshBtn = MakeToolbarButton("تحديث", UiButtonVariant.Outline, 108, true);
             _refreshBtn.Click += async (_, _) => await ReloadAsync();
 
-            _bulkArchiveBtn = MakeToolbarButton("أرشفة المحدد", UiButtonVariant.Secondary, 118, _scope == FaxScope.Active);
+            _bulkArchiveBtn = MakeToolbarButton("أرشفة المحدد", UiButtonVariant.Secondary, 148, _scope == FaxScope.Active);
             _bulkArchiveBtn.Click += async (_, _) => await BulkArchiveAsync(true);
 
-            _bulkDeliverBtn = MakeToolbarButton("تسليم المحدد", UiButtonVariant.Outline, 114, _scope == FaxScope.Active);
+            _bulkDeliverBtn = MakeToolbarButton("تسليم المحدد", UiButtonVariant.Outline, 148, _scope == FaxScope.Active);
             _bulkDeliverBtn.Click += async (_, _) => await BulkDeliverAsync();
 
-            _bulkDeleteBtn = MakeToolbarButton("حذف المحدد", UiButtonVariant.Danger, 108, _scope != FaxScope.Trash);
+            _bulkDeleteBtn = MakeToolbarButton("حذف المحدد", UiButtonVariant.Danger, 138, _scope != FaxScope.Trash);
             _bulkDeleteBtn.Click += async (_, _) => await BulkTrashAsync();
 
-            _bulkPrintBtn = MakeToolbarButton("طباعة المحدد", UiButtonVariant.Outline, 114, _scope != FaxScope.Trash);
+            _bulkPrintBtn = MakeToolbarButton("طباعة المحدد", UiButtonVariant.Outline, 148, _scope != FaxScope.Trash);
             _bulkPrintBtn.Click += async (_, _) => await BulkPrintAsync();
 
-            _bulkRestoreBtn = MakeToolbarButton("استعادة المحدد", UiButtonVariant.Outline, 118, _scope != FaxScope.Active);
+            _bulkRestoreBtn = MakeToolbarButton("استعادة المحدد", UiButtonVariant.Outline, 154, _scope != FaxScope.Active);
             _bulkRestoreBtn.Click += async (_, _) => await BulkRestoreAsync();
 
-            _bulkPurgeBtn = MakeToolbarButton("حذف نهائي", UiButtonVariant.Danger, 104, _scope == FaxScope.Trash);
+            _bulkPurgeBtn = MakeToolbarButton("حذف نهائي", UiButtonVariant.Danger, 132, _scope == FaxScope.Trash);
             _bulkPurgeBtn.Click += async (_, _) => await BulkPurgeAsync();
 
             _selectionLabel = new Label
             {
-                AutoSize = true,
-                Font = FaxTheme.CaptionBold,
-                ForeColor = FaxTheme.MutedForeground,
-                Padding = new Padding(0, 10, 4, 0),
-                Margin = new Padding(FaxTheme.Space1, 0, 0, 0),
-                Text = "المحدد: 0"
+                Dock = DockStyle.Left,
+                AutoSize = false,
+                Width = 104,
+                Font = FaxTheme.BodyBold,
+                ForeColor = FaxTheme.Primary,
+                TextAlign = ContentAlignment.MiddleLeft,
+                Padding = new Padding(4, 0, 4, 0),
+                Text = "المحدد: 0",
+                UseMnemonic = false
             };
             toolbar.Controls.Add(_addBtn);
             toolbar.Controls.Add(_refreshBtn);
@@ -122,7 +135,16 @@ namespace FaxTracker.ServerApp.Forms
             toolbar.Controls.Add(_bulkPrintBtn);
             toolbar.Controls.Add(_bulkRestoreBtn);
             toolbar.Controls.Add(_bulkPurgeBtn);
-            toolbar.Controls.Add(_selectionLabel);
+
+            toolbar.SizeChanged += (_, _) =>
+            {
+                var targetH = Math.Max(FaxTheme.ControlHeight, toolbar.GetPreferredSize(new Size(Math.Max(100, toolbar.ClientSize.Width), 0)).Height) + FaxTheme.Space3;
+                if (toolbarRow.Height != targetH)
+                    toolbarRow.Height = targetH;
+            };
+
+            toolbarRow.Controls.Add(toolbar);
+            toolbarRow.Controls.Add(_selectionLabel);
 
             _filterPanel = new FilterPanel();
             _filterPanel.Changed += async (_, filter) => await ApplyFilterAsync(filter);
@@ -138,12 +160,20 @@ namespace FaxTracker.ServerApp.Forms
             _grid.RowDoubleClicked += async (_, row) => await OpenDetailsAsync(row.Id);
             _grid.RowActionClicked += async (_, args) => await HandleRowActionAsync(args.Row, args.Action);
 
+            var filterSpacer = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 14,
+                BackColor = Color.Transparent
+            };
+
             var gridCard = new UiCard { Dock = DockStyle.Fill, Padding = new Padding(FaxTheme.Space2) };
             gridCard.Controls.Add(_grid);
 
             Controls.Add(gridCard);
+            Controls.Add(filterSpacer);
             Controls.Add(_filterPanel);
-            Controls.Add(toolbar);
+            Controls.Add(toolbarRow);
             Controls.Add(_banner);
             Controls.Add(header);
 
@@ -202,11 +232,30 @@ namespace FaxTracker.ServerApp.Forms
 
         private async Task ApplyFilterAsync(FaxFilter filter)
         {
-            await AsyncRunner.RunAsync(this, async ct =>
+            // Do NOT call AsyncRunner.RunAsync(this, ...) here: disabling the UserControl
+            // steals keyboard focus from the search textbox while the user is typing.
+            var requestId = ++_filterRequestId;
+            _banner.Clear();
+            _refreshBtn.IsLoading = true;
+            try
             {
-                await _presenter.SetFilterAsync(filter, ct);
-                BindGrid();
-            });
+                await _presenter.SetFilterAsync(filter);
+                if (requestId == _filterRequestId && !IsDisposed)
+                    BindGrid();
+            }
+            catch (Exception ex)
+            {
+                if (requestId == _filterRequestId && !IsDisposed)
+                {
+                    AsyncRunner.LogException(ex);
+                    _banner.ShowMessage(UiBannerKind.Danger, AsyncRunner.ToArabicErrorMessage(ex));
+                }
+            }
+            finally
+            {
+                if (requestId == _filterRequestId && !IsDisposed)
+                    _refreshBtn.IsLoading = false;
+            }
         }
 
         private async Task GoToPageAsync(int page)

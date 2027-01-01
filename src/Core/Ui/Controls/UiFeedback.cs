@@ -90,14 +90,7 @@ namespace FaxTracker.Core.Ui.Controls
             var rect = new Rectangle((ClientSize.Width - IconSize) / 2, top, IconSize, IconSize);
             using var circle = new SolidBrush(FaxTheme.PrimarySoft);
             g.FillEllipse(circle, rect);
-            using var iconFont = new Font("Segoe MDL2 Assets", 20f, FontStyle.Regular, GraphicsUnit.Point);
-            TextRenderer.DrawText(
-                g,
-                "\uE7BA",
-                iconFont,
-                rect,
-                FaxTheme.Primary,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+            UiIcons.DrawGlyph(g, UiIcons.Inbox, 20f, rect, FaxTheme.Primary);
         }
     }
 
